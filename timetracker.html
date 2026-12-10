@@ -267,6 +267,35 @@
   .btn-stop-inline-secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--border); }
   .btn-stop-inline-secondary:hover { border-color: var(--warning); color: var(--warning); }
 
+  /* ---- OLDER DATA LOADING ---- */
+  .older-notice {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--panel2);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  .older-notice button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .older-notice button:hover:not(:disabled) { background: var(--accent-hover); }
+  .older-notice button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #analyticsNotice { margin-bottom: 14px; }
+  #analyticsNotice:empty { display: none; }
+
   /* ---- GAPS ---- */
   .gap-row { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 0; border-bottom:1px solid var(--border); }
   .gap-row:last-child { border-bottom:none; }
@@ -391,6 +420,11 @@
       <input type="date" id="dateInput">
       <button id="nextDayBtn">Next →</button>
       <button id="todayBtn">Today</button>
+    </div>
+    <!-- shown when the selected day is older than the auto-loaded window -->
+    <div class="older-notice" id="olderDayNotice" style="display:none;">
+      <span id="olderDayText"></span>
+      <button id="loadOlderDayBtn">Load this day</button>
     </div>
   </div>
 
@@ -532,6 +566,8 @@
       </div>
     </div>
 
+    <div id="analyticsNotice"></div>
+
     <div class="analytics-display">
       <div id="analyticsSummary"></div>
     </div>
@@ -542,8 +578,9 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, writeBatch,
-  query, where, orderBy, onSnapshot, Timestamp, setDoc, getDoc
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  collection, addDoc, updateDoc, deleteDoc, doc, writeBatch,
+  query, where, orderBy, onSnapshot, Timestamp, setDoc, getDoc, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -555,11 +592,25 @@ const firebaseConfig = {
   appId: "1:915336870349:web:c070e9b3fc0b688fe62c84"
 };
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+
+// Persistent local cache: reloads / reconnects are only charged for changed docs
+// (as long as the listener hasn't been idle for too long).
+let db;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+  });
+} catch (e) {
+  console.warn("Persistent cache unavailable, falling back to default:", e);
+  db = getFirestore(app);
+}
 const entriesRef = collection(db, "timeEntries");
-const schedulesRef = collection(db, "workSchedules");
 
 const UID = "default-user";
+
+// How many days back (before today) are loaded live on page load.
+// Anything older is only fetched when you ask for it.
+const WINDOW_DAYS = 7;
 
 // ---- DOM refs ----
 const $ = id => document.getElementById(id);
@@ -579,22 +630,28 @@ const timelinePanel = $("timelinePanel"), timelineBar = $("timelineBar"), timeli
 const timelineStartEl = $("timelineStart"), timelineMidEl = $("timelineMid"), timelineEndEl = $("timelineEnd");
 const schedSavingIndicator = $("schedSavingIndicator");
 const analyticsSummary = $("analyticsSummary");
+const analyticsNotice = $("analyticsNotice");
 const customDateRange = $("customDateRange");
 const analyticsFromDate = $("analyticsFromDate");
 const analyticsToDate = $("analyticsToDate");
 const staleRunningBanner = $("staleRunningBanner");
 const gapsPanel = $("gapsPanel"), gapsList = $("gapsList"), recentTasksEl = $("recentTasks");
+const olderDayNotice = $("olderDayNotice"), olderDayText = $("olderDayText"), loadOlderDayBtn = $("loadOlderDayBtn");
 
 let selectedDate = new Date();
-let entries = [];
-let allEntries = []; // for analytics + stale-timer detection
+let entries = [];            // entries for the selected day
+let allEntries = [];         // merged view of everything currently loaded
+let recentEntries = [];      // live: last WINDOW_DAYS days
+let staleEntries = [];       // live: any entry with no end time (running / forgotten)
+const olderEntries = new Map(); // on-demand: entries older than the window, by id
 let allTaskNames = new Set();
 let runningEntry = null;
 let tickHandle = null;
-let unsubscribe = null;
-let unsubscribeAnalytics = null;
+let unsubscribeRecent = null;
+let unsubscribeStale = null;
 let schedSaveTimeout = null;
 let isLoadingSchedule = false;
+const scheduleCache = new Map(); // docId -> schedule data (or null if none)
 let analyticsRange = 7; // days, or "week" / "all" / "custom"
 let customFrom = null;
 let customTo = null;
@@ -631,6 +688,95 @@ function timeToMins(t) {
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+// Start of the live window: midnight, WINDOW_DAYS days ago.
+const windowStart = (() => {
+  const d = new Date();
+  d.setDate(d.getDate() - WINDOW_DAYS);
+  return startOfDate(d);
+})();
+
+// ---- coverage tracking (which time ranges are already loaded) ----
+// The live listener covers [windowStart, ∞). Older ranges are added as they're fetched,
+// so the same range is never read from Firestore twice.
+let coverage = [[windowStart.getTime(), Infinity]];
+
+function missingParts(from, to) {
+  let parts = [[from, to]];
+  for (const [cf, ct] of coverage) {
+    const next = [];
+    for (const [a, b] of parts) {
+      if (ct <= a || cf >= b) { next.push([a, b]); continue; }
+      if (cf > a) next.push([a, cf]);
+      if (ct < b) next.push([ct, b]);
+    }
+    parts = next;
+  }
+  return parts;
+}
+
+function addCoverage(a, b) {
+  coverage.push([a, b]);
+  coverage.sort((x, y) => x[0] - y[0]);
+  const merged = [];
+  for (const iv of coverage) {
+    const last = merged[merged.length - 1];
+    if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]);
+    else merged.push([iv[0], iv[1]]);
+  }
+  coverage = merged;
+}
+
+// One-off fetch of any not-yet-loaded part of [from, to). Costs reads only for the gap.
+async function loadRange(from, to) {
+  const parts = missingParts(from, to);
+  for (const [a, b] of parts) {
+    const q = query(
+      entriesRef,
+      where("uid", "==", UID),
+      where("start", ">=", Timestamp.fromMillis(a)),
+      where("start", "<", Timestamp.fromMillis(b)),
+      orderBy("start", "asc")
+    );
+    const snap = await getDocs(q);
+    snap.forEach(d => olderEntries.set(d.id, { id: d.id, ...d.data() }));
+    addCoverage(a, b);
+  }
+  rebuildAll();
+}
+
+// Re-read a single doc after editing an entry that lives outside the live window
+// (the live listener won't deliver those changes). 1 read per edit.
+async function syncOlder(id) {
+  try {
+    const snap = await getDoc(doc(db, "timeEntries", id));
+    if (snap.exists() && snap.data().start.toMillis() < windowStart.getTime()) {
+      olderEntries.set(id, { id, ...snap.data() });
+    } else {
+      olderEntries.delete(id);
+    }
+    rebuildAll();
+  } catch (e) { console.error("syncOlder error:", e); }
+}
+function syncIfOld(ids, ...dates) {
+  if (dates.some(d => d && d.getTime() < windowStart.getTime())) ids.forEach(syncOlder);
+}
+
+function mergeEntries() {
+  const m = new Map();
+  olderEntries.forEach((v, k) => m.set(k, v));
+  staleEntries.forEach(e => m.set(e.id, e));
+  recentEntries.forEach(e => m.set(e.id, e));
+  allEntries = [...m.values()].sort((a, b) => a.start.toMillis() - b.start.toMillis());
+}
+
+function rebuildAll() {
+  mergeEntries();
+  renderTaskList();
+  renderAnalytics();
+  renderStaleRunningBanner();
+  applyDayEntries();
 }
 
 // ---- colour scheme ----
@@ -671,14 +817,18 @@ function updateDateInput() {
 }
 updateDateInput();
 
+function goToSelectedDate() {
+  updateDateInput();
+  loadScheduleForDate();
+  applyDayEntries();
+}
+
 if (dateInput) {
   dateInput.addEventListener("change", e => {
     if (e.target.value) {
       const [y,m,d] = e.target.value.split("-").map(Number);
       selectedDate = new Date(y, m-1, d);
-      updateDateInput();
-      loadScheduleForDate();
-      loadEntriesForDate();
+      goToSelectedDate();
     }
   });
 }
@@ -686,61 +836,111 @@ if (dateInput) {
 if (prevDayBtn) {
   prevDayBtn.addEventListener("click", () => {
     selectedDate.setDate(selectedDate.getDate() - 1);
-    updateDateInput(); loadScheduleForDate(); loadEntriesForDate();
+    goToSelectedDate();
   });
 }
 
 if (nextDayBtn) {
   nextDayBtn.addEventListener("click", () => {
     selectedDate.setDate(selectedDate.getDate() + 1);
-    updateDateInput(); loadScheduleForDate(); loadEntriesForDate();
+    goToSelectedDate();
   });
 }
 
 if (todayBtn) {
   todayBtn.addEventListener("click", () => {
     selectedDate = new Date();
-    updateDateInput(); loadScheduleForDate(); loadEntriesForDate();
+    goToSelectedDate();
   });
 }
 
-// ---- schedule: Firestore load / save ----
-function scheduleDocId() {
-  return `${UID}_${dateInputValue(selectedDate)}`;
+// ---- "load this day" prompt for days outside the live window ----
+function selectedDayRange() {
+  const from = startOfDate(selectedDate);
+  const to = new Date(from);
+  to.setDate(to.getDate() + 1);
+  return [from.getTime(), to.getTime()];
+}
+
+function updateOlderDayNotice() {
+  if (!olderDayNotice) return;
+  const [from, to] = selectedDayRange();
+  if (missingParts(from, to).length === 0) {
+    olderDayNotice.style.display = "none";
+    return;
+  }
+  olderDayNotice.style.display = "flex";
+  olderDayText.textContent = `${fmtDate(selectedDate)} is older than the last ${WINDOW_DAYS} days, so it isn't loaded yet.`;
+  loadOlderDayBtn.disabled = false;
+  loadOlderDayBtn.textContent = "Load this day";
+}
+
+if (loadOlderDayBtn) {
+  loadOlderDayBtn.addEventListener("click", async () => {
+    const [from, to] = selectedDayRange();
+    loadOlderDayBtn.disabled = true;
+    loadOlderDayBtn.textContent = "Loading…";
+    try {
+      await loadRange(from, to);
+    } catch (e) {
+      setStatus("Error loading day: " + e.message);
+      loadOlderDayBtn.disabled = false;
+      loadOlderDayBtn.textContent = "Retry";
+    }
+  });
+}
+
+// ---- derive the selected day's entries from what's already loaded (0 reads) ----
+function applyDayEntries() {
+  const from = startOfDate(selectedDate).getTime();
+  const to = endOfDate(selectedDate).getTime();
+  entries = allEntries.filter(e => {
+    const t = e.start.toMillis();
+    return t >= from && t <= to;
+  });
+  runningEntry = entries.find(e => e.end == null) || null;
+  updateOlderDayNotice();
+  render();
+}
+
+// ---- schedule: Firestore load / save (cached in memory per day) ----
+function scheduleDocId(date = selectedDate) {
+  return `${UID}_${dateInputValue(date)}`;
+}
+
+function fillScheduleInputs(d) {
+  d = d || {};
+  if (workStart) workStart.value = d.workStart || "";
+  if (workEnd) workEnd.value = d.workEnd || "";
+  if (lunchStart) lunchStart.value = d.lunchStart || "";
+  if (lunchEnd) lunchEnd.value = d.lunchEnd || "";
 }
 
 async function loadScheduleForDate() {
+  const id = scheduleDocId();
   isLoadingSchedule = true;
-  if (schedSavingIndicator) {
-    schedSavingIndicator.textContent = "Loading schedule…";
+
+  let data = scheduleCache.get(id);
+  if (data === undefined) {
+    if (schedSavingIndicator) schedSavingIndicator.textContent = "Loading schedule…";
+    try {
+      const snap = await getDoc(doc(db, "workSchedules", id));
+      data = snap.exists() ? snap.data() : null;
+      scheduleCache.set(id, data);
+    } catch (e) {
+      console.error("Error loading schedule:", e);
+      if (schedSavingIndicator) schedSavingIndicator.textContent = "Error loading schedule";
+      isLoadingSchedule = false;
+      return;
+    }
+    // User navigated to another day while this was loading — a newer call owns the UI.
+    if (id !== scheduleDocId()) return;
   }
 
-  try {
-    const snap = await getDoc(doc(db, "workSchedules", scheduleDocId()));
-    if (snap.exists()) {
-      const d = snap.data();
-      if (workStart) workStart.value = d.workStart || "";
-      if (workEnd) workEnd.value = d.workEnd || "";
-      if (lunchStart) lunchStart.value = d.lunchStart || "";
-      if (lunchEnd) lunchEnd.value = d.lunchEnd || "";
-    } else {
-      if (workStart) workStart.value = "";
-      if (workEnd) workEnd.value = "";
-      if (lunchStart) lunchStart.value = "";
-      if (lunchEnd) lunchEnd.value = "";
-    }
-    if (schedSavingIndicator) {
-      schedSavingIndicator.textContent = "";
-    }
-    isLoadingSchedule = false;
-    render();
-  } catch (e) {
-    console.error("Error loading schedule:", e);
-    if (schedSavingIndicator) {
-      schedSavingIndicator.textContent = "Error loading schedule";
-    }
-    isLoadingSchedule = false;
-  }
+  fillScheduleInputs(data);
+  if (schedSavingIndicator) schedSavingIndicator.textContent = "";
+  isLoadingSchedule = false;
+  render();
 }
 
 function scheduleChanged() {
@@ -749,20 +949,32 @@ function scheduleChanged() {
   if (schedSavingIndicator) {
     schedSavingIndicator.textContent = "Saving…";
   }
-  schedSaveTimeout = setTimeout(saveSchedule, 900);
+  // Capture the day + values now so navigating away before the debounce fires
+  // can't write this day's times onto a different day.
+  const payload = {
+    id: scheduleDocId(),
+    date: dateInputValue(selectedDate),
+    workStart:  workStart?.value || null,
+    workEnd:    workEnd?.value || null,
+    lunchStart: lunchStart?.value || null,
+    lunchEnd:   lunchEnd?.value || null
+  };
+  schedSaveTimeout = setTimeout(() => saveSchedule(payload), 900);
 }
 
-async function saveSchedule() {
+async function saveSchedule(p) {
   try {
-    await setDoc(doc(db, "workSchedules", scheduleDocId()), {
+    const data = {
       uid: UID,
-      date: dateInputValue(selectedDate),
-      workStart:  workStart?.value || null,
-      workEnd:    workEnd?.value || null,
-      lunchStart: lunchStart?.value || null,
-      lunchEnd:   lunchEnd?.value || null,
+      date: p.date,
+      workStart: p.workStart,
+      workEnd: p.workEnd,
+      lunchStart: p.lunchStart,
+      lunchEnd: p.lunchEnd,
       lastModified: new Date()
-    }, { merge: true });
+    };
+    await setDoc(doc(db, "workSchedules", p.id), data, { merge: true });
+    scheduleCache.set(p.id, { ...(scheduleCache.get(p.id) || {}), ...data });
     if (schedSavingIndicator) {
       schedSavingIndicator.textContent = "✓ Saved";
       setTimeout(() => { 
@@ -872,6 +1084,7 @@ async function stopEntry(entry, endDate) {
       end: Timestamp.fromDate(endDate),
       durationMins: Math.max(0, mins)
     });
+    syncIfOld([entry.id], entry.start.toDate());
     if (dateStringsMatch(selectedDate, new Date()) && entry.id === runningEntry?.id) {
       if (taskInput) taskInput.value = "";
       if (noteInput) noteInput.value = "";
@@ -924,39 +1137,37 @@ function setStatus(msg) {
   if (statusEl) statusEl.textContent = msg;
 }
 
-// ---- load entries ----
-function loadEntriesForDate() {
-  if (unsubscribe) unsubscribe();
+// ---- live listener 1: the last WINDOW_DAYS days (covers day view, analytics, recent tasks) ----
+function loadRecentEntries() {
+  if (unsubscribeRecent) unsubscribeRecent();
   const q = query(
     entriesRef,
     where("uid", "==", UID),
-    where("start", ">=", Timestamp.fromDate(startOfDate(selectedDate))),
-    where("start", "<=", Timestamp.fromDate(endOfDate(selectedDate))),
+    where("start", ">=", Timestamp.fromDate(windowStart)),
     orderBy("start", "asc")
   );
-  unsubscribe = onSnapshot(q, snap => {
-    entries = [];
-    snap.forEach(d => entries.push({ id: d.id, ...d.data() }));
-    runningEntry = entries.find(e => e.end == null) || null;
-    render();
+  unsubscribeRecent = onSnapshot(q, snap => {
+    recentEntries = [];
+    snap.forEach(d => recentEntries.push({ id: d.id, ...d.data() }));
+    rebuildAll();
   }, err => setStatus("Listener error: " + err.message));
 }
 
-// ---- load ALL entries for analytics + stale-timer detection ----
-function loadAllEntries() {
-  if (unsubscribeAnalytics) unsubscribeAnalytics();
+// ---- live listener 2: any entry with no end time, however old ----
+// Normally returns 0–2 docs, so it's nearly free, and it catches timers left
+// running from before the live window.
+function loadStaleEntries() {
+  if (unsubscribeStale) unsubscribeStale();
   const q = query(
     entriesRef,
     where("uid", "==", UID),
-    orderBy("start", "asc")
+    where("end", "==", null)
   );
-  unsubscribeAnalytics = onSnapshot(q, snap => {
-    allEntries = [];
-    snap.forEach(d => allEntries.push({ id: d.id, ...d.data() }));
-    renderAnalytics();
-    renderStaleRunningBanner();
-    renderRecentTasks();
-  }, err => console.error("Analytics listener error:", err));
+  unsubscribeStale = onSnapshot(q, snap => {
+    staleEntries = [];
+    snap.forEach(d => staleEntries.push({ id: d.id, ...d.data() }));
+    rebuildAll();
+  }, err => console.error("Stale listener error:", err));
 }
 
 // ---- stale running-timer detection ----
@@ -1011,19 +1222,17 @@ function renderStaleRunningBanner() {
   });
 }
 
-// ---- task autocomplete ----
-onSnapshot(query(entriesRef, where("uid", "==", UID)), snap => {
-  allTaskNames = new Set();
-  snap.forEach(d => { const t = d.data().task; if (t) allTaskNames.add(t); });
-  if (taskList) {
-    taskList.innerHTML = "";
-    [...allTaskNames].sort().forEach(t => {
-      const o = document.createElement("option");
-      o.value = t;
-      taskList.appendChild(o);
-    });
-  }
-});
+// ---- task autocomplete (built from already-loaded entries, 0 extra reads) ----
+function renderTaskList() {
+  allTaskNames = new Set(allEntries.map(e => e.task).filter(Boolean));
+  if (!taskList) return;
+  taskList.innerHTML = "";
+  [...allTaskNames].sort().forEach(t => {
+    const o = document.createElement("option");
+    o.value = t;
+    taskList.appendChild(o);
+  });
+}
 
 // ---- analytics date range ----
 function getAnalyticsDateRange() {
@@ -1057,14 +1266,45 @@ function getAnalyticsDateRange() {
 }
 
 // ---- analytics render ----
+function renderAnalyticsNotice(range) {
+  if (!analyticsNotice) return;
+  analyticsNotice.innerHTML = "";
+  const missing = missingParts(range.from.getTime(), range.to.getTime());
+  if (missing.length === 0) return;
+
+  const box = document.createElement("div");
+  box.className = "older-notice";
+  const txt = document.createElement("span");
+  txt.textContent = `Only the last ${WINDOW_DAYS} days are loaded. Older entries in this period haven't been fetched yet.`;
+  const btn = document.createElement("button");
+  btn.textContent = "Load older data";
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    btn.textContent = "Loading…";
+    try {
+      await loadRange(range.from.getTime(), range.to.getTime());
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "Retry";
+      console.error("Error loading older data:", e);
+    }
+  });
+  box.appendChild(txt);
+  box.appendChild(btn);
+  analyticsNotice.appendChild(box);
+}
+
 function renderAnalytics() {
   const range = getAnalyticsDateRange();
   if (!range) {
+    if (analyticsNotice) analyticsNotice.innerHTML = "";
     if (analyticsSummary) {
       analyticsSummary.innerHTML = '<div class="analytics-empty">Please select a valid date range.</div>';
     }
     return;
   }
+
+  renderAnalyticsNotice(range);
 
   const filtered = allEntries.filter(e => {
     if (!e.end) return false;
@@ -1102,7 +1342,7 @@ function renderAnalytics() {
       swatch.className = "analytics-swatch";
       swatch.style.background = colour;
       const label = document.createElement("span");
-      label.textContent = escapeHtml(task);
+      label.textContent = task;
       taskNameEl.appendChild(swatch);
       taskNameEl.appendChild(label);
 
@@ -1536,16 +1776,19 @@ async function fillGap(g, mode) {
         end: Timestamp.fromDate(g.end),
         durationMins: Math.max(0, (g.end - g.prev.start.toDate()) / 60000)
       });
+      syncIfOld([g.prev.id], g.prev.start.toDate());
     } else if (mode === "pullNext") {
       const upd = { start: Timestamp.fromDate(g.start) };
       if (g.next.end) upd.durationMins = Math.max(0, (g.next.end.toDate() - g.start) / 60000);
       await updateDoc(doc(db, "timeEntries", g.next.id), upd);
+      syncIfOld([g.next.id], g.next.start.toDate(), g.start);
     } else {
-      await addDoc(entriesRef, {
+      const ref = await addDoc(entriesRef, {
         uid: UID, task: "General", note: "",
         start: Timestamp.fromDate(g.start), end: Timestamp.fromDate(g.end),
         durationMins: (g.end - g.start) / 60000
       });
+      syncIfOld([ref.id], g.start);
     }
   } catch (e) { setStatus("Error: " + e.message); console.error(e); }
 }
@@ -1626,16 +1869,18 @@ async function splitEntry(entry) {
   const at = new Date(s); at.setHours(+m[1], +m[2], 0, 0);
   if (at <= s || at >= en) { alert(`The split time must be between ${fmtHM(s)} and ${fmtHM(en)}.`); return; }
   try {
+    const newRef = doc(entriesRef);
     const batch = writeBatch(db);
     batch.update(doc(db, "timeEntries", entry.id), {
       end: Timestamp.fromDate(at), durationMins: (at - s) / 60000
     });
-    batch.set(doc(entriesRef), {
+    batch.set(newRef, {
       uid: UID, task: entry.task, note: entry.note || "",
       start: Timestamp.fromDate(at), end: Timestamp.fromDate(en),
       durationMins: (en - at) / 60000
     });
     await batch.commit();
+    syncIfOld([entry.id, newRef.id], s);
   } catch (e) { setStatus("Error: " + e.message); alert("Error splitting entry: " + e.message); }
 }
 
@@ -1664,6 +1909,7 @@ async function editEntryDateTime(entry, field, dateValue, timeValue) {
 
   try {
     await updateDoc(doc(db, "timeEntries", entry.id), update);
+    syncIfOld([entry.id], entry.start.toDate(), s);
   } catch (e) {
     setStatus("Error: " + e.message);
   }
@@ -1672,6 +1918,7 @@ async function editEntryDateTime(entry, field, dateValue, timeValue) {
 async function editField(entry, field, value) {
   try {
     await updateDoc(doc(db, "timeEntries", entry.id), { [field]: value });
+    syncIfOld([entry.id], entry.start.toDate());
   } catch (e) {
     setStatus("Error: " + e.message);
   }
@@ -1681,6 +1928,8 @@ async function removeEntry(entry) {
   if (!confirm("Delete this entry?")) return;
   try {
     await deleteDoc(doc(db, "timeEntries", entry.id));
+    // Older entries have no live listener, so drop the local copy directly (no read needed).
+    if (olderEntries.delete(entry.id)) rebuildAll();
   } catch (e) {
     setStatus("Error: " + e.message);
   }
@@ -1879,8 +2128,8 @@ if (popoutBtn) popoutBtn.addEventListener("click", openPopout);
 
 
 loadScheduleForDate();
-loadEntriesForDate();
-loadAllEntries();
+loadRecentEntries();
+loadStaleEntries();
 </script>
 </body>
 </html>
