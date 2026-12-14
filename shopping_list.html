@@ -197,6 +197,12 @@
     </div>
 
     <h3>Your Templates</h3>
+    <label for="templateSort">Sort by:</label>
+    <select id="templateSort">
+      <option value="route">Shopping list order (aisle → position → pick order)</option>
+      <option value="pick">Pick order number</option>
+      <option value="name">Name (A-Z)</option>
+    </select>
     <div id="templatesContainer"></div>
   </div>
 </div>
@@ -355,15 +361,30 @@ function renderMobile() {
   }).join('');
 }
 
+const TSORTS = {
+  // Exactly how items are ordered on the shopping list / route
+  route: (a, b) => (a.isle - b.isle) || (POS[a.position] - POS[b.position]) ||
+                   ((a.pickOrder || 1) - (b.pickOrder || 1)) || a.side.localeCompare(b.side) || a.name.localeCompare(b.name),
+  pick:  (a, b) => ((a.pickOrder || 1) - (b.pickOrder || 1)) || (a.isle - b.isle) || a.name.localeCompare(b.name),
+  name:  (a, b) => a.name.localeCompare(b.name)
+};
+
 function renderTemplates() {
-  const list = [...templates].sort((a, b) => a.name.localeCompare(b.name));
-  $('templateNames').innerHTML = list.map(t => `<option value="${esc(t.name)}">`).join('');
+  const list = [...templates].sort(TSORTS[$('templateSort').value] || TSORTS.route);
+  $('templateNames').innerHTML = [...templates].sort(TSORTS.name).map(t => `<option value="${esc(t.name)}">`).join('');
+
+  // Flag templates that share the same aisle, position, side and pick order (their order is then arbitrary)
+  const tieKey = t => [t.isle, t.position, t.side, t.pickOrder || 1].join('|');
+  const counts = {};
+  templates.forEach(t => counts[tieKey(t)] = (counts[tieKey(t)] || 0) + 1);
+
   $('templatesContainer').innerHTML = list.length ? list.map(t => `
     <div class="template-card">
       <div class="info">
         <strong>${esc(t.name)}</strong>
         <small>${where(t)}</small>
         <small>Price: ${money(t.price || 0)} per unit</small>
+        ${counts[tieKey(t)] > 1 ? '<small style="color:#b8860b">⚠ Same pick order as another item in this spot</small>' : ''}
       </div>
       <div class="btn-group">
         <button class="warn" data-tact="edit" data-id="${t.id}" type="button">Edit</button>
@@ -371,6 +392,13 @@ function renderTemplates() {
       </div>
     </div>`).join('') : '<p class="no-items">No item templates yet. Add one above!</p>';
 }
+
+// Remember the chosen sort between visits
+try { const s = localStorage.getItem('templateSort'); if (TSORTS[s]) $('templateSort').value = s; } catch (e) {}
+$('templateSort').addEventListener('change', () => {
+  try { localStorage.setItem('templateSort', $('templateSort').value); } catch (e) {}
+  renderTemplates();
+});
 
 function renderRouteGuide() {
   const route = sorted().filter(i => !i.purchased && tpl(i.name));
