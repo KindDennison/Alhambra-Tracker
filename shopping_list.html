@@ -1,1813 +1,617 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shopping List</title>
-  <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-firestore-compat.js"></script>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #f4f4f4;
-      margin: 0;
-      padding: 1rem;
-    }
-    .container {
-      max-width: 1200px;
-      margin: 20px auto;
-      background: white;
-      padding: 20px;
-      border-radius: 8px;
-      box-shadow: 0 0 10px rgba(0,0,0,0.1);
-    }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-    }
-    h1 {
-      color: #0055a5;
-      margin: 0;
-    }
-    .back-button {
-      padding: 10px 20px;
-      background: #6c757d;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 1rem;
-    }
-    .back-button:hover {
-      background: #5a6268;
-    }
-    .tabs {
-      display: flex;
-      gap: 10px;
-      margin-bottom: 20px;
-      border-bottom: 2px solid #eee;
-      flex-wrap: wrap;
-    }
-    .tab-button {
-      padding: 10px 20px;
-      background: none;
-      border: none;
-      cursor: pointer;
-      font-size: 1rem;
-      color: #666;
-      border-bottom: 3px solid transparent;
-      transition: all 0.3s;
-    }
-    .tab-button.active {
-      color: #0055a5;
-      border-bottom-color: #0055a5;
-    }
-    .tab-button:hover {
-      color: #0055a5;
-    }
-    .tab-button.mobile-only {
-      display: none;
-    }
-    .tab-content {
-      display: none;
-    }
-    .tab-content.active {
-      display: block;
-    }
-    form label {
-      display: block;
-      margin-bottom: 5px;
-      font-weight: bold;
-    }
-    form input[type="text"],
-    form input[type="number"],
-    form select {
-      width: calc(100% - 22px);
-      padding: 10px;
-      margin-bottom: 15px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-    }
-    form button {
-      width: 100%;
-      padding: 10px;
-      background: #0055a5;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 1rem;
-    }
-    form button:hover {
-      background: #003f7f;
-    }
-    .action-buttons {
-      display: flex;
-      gap: 10px;
-      margin-top: 30px;
-      padding-top: 20px;
-      border-top: 2px solid #eee;
-    }
-    .action-buttons button {
-      flex: 1;
-      padding: 12px;
-      background: #28a745;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 0.9rem;
-      font-weight: bold;
-    }
-    .action-buttons button:hover {
-      background: #218838;
-    }
-    .action-buttons button.danger {
-      background: #dc3545;
-    }
-    .action-buttons button.danger:hover {
-      background: #c82333;
-    }
-    /* Floor Plan Styles */
-    .floor-plan-container {
-      margin: 20px 0;
-      padding: 20px;
-      background: #f9f9f9;
-      border-radius: 8px;
-      border: 2px solid #e9ecef;
-      text-align: center;
-    }
-    .floor-plan-canvas {
-      width: 100%;
-      max-width: 800px;
-      border: 2px solid #0055a5;
-      border-radius: 4px;
-      background: white;
-      display: block;
-      margin: 0 auto;
-    }
-    .route-guide {
-      margin-top: 20px;
-      padding: 20px;
-      background: #f0f8ff;
-      border-left: 4px solid #0055a5;
-      border-radius: 4px;
-    }
-    .route-guide h3 {
-      color: #0055a5;
-      margin-top: 0;
-    }
-    .route-item {
-      display: flex;
-      gap: 15px;
-      margin-bottom: 15px;
-      padding: 10px;
-      background: white;
-      border-left: 4px solid #0055a5;
-    }
-    .route-number {
-      background: #0055a5;
-      color: white;
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: bold;
-      flex-shrink: 0;
-    }
-    .route-details {
-      flex: 1;
-    }
-    .route-details strong {
-      color: #0055a5;
-      font-size: 1.1rem;
-    }
-    .route-details small {
-      display: block;
-      color: #666;
-      margin-top: 5px;
-    }
-    .route-description {
-      display: block;
-      color: #999;
-      font-size: 0.9em;
-      font-style: italic;
-      margin-top: 3px;
-    }
-    #shoppingListDisplay {
-      margin-top: 30px;
-      border-top: 1px solid #eee;
-      padding-top: 20px;
-    }
-    .item-card {
-      background: #f9f9f9;
-      border: 1px solid #eee;
-      padding: 10px 15px;
-      margin-bottom: 10px;
-      border-radius: 5px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 15px;
-    }
-    .item-card.purchased {
-        background: #e6ffe6;
-        text-decoration: line-through;
-        color: #666;
-    }
-    .item-info {
-      flex: 1;
-    }
-    .item-card button {
-        width: auto;
-        padding: 5px 10px;
-        margin-left: 5px;
-        font-size: 0.8rem;
-    }
-    .item-card .actions {
-        display: flex;
-        gap: 5px;
-        flex-wrap: wrap;
-    }
-    .item-card .delete-button {
-        background-color: #dc3545;
-    }
-    .item-card .delete-button:hover {
-        background-color: #c82333;
-    }
-    .item-card .purchased-button {
-        background-color: #28a745;
-    }
-    .item-card .purchased-button:hover {
-        background-color: #218838;
-    }
-    .item-card .edit-button {
-        background-color: #ffc107;
-        color: #000;
-    }
-    .item-card .edit-button:hover {
-        background-color: #e0a800;
-    }
-    .item-description {
-      color: #666;
-      font-size: 0.9em;
-      font-style: italic;
-      margin-top: 4px;
-    }
-    .item-qty {
-      background: #0055a5;
-      color: white;
-      padding: 8px 12px;
-      border-radius: 4px;
-      font-weight: bold;
-      font-size: 1rem;
-      min-width: 50px;
-      text-align: center;
-      flex-shrink: 0;
-    }
-    .item-price {
-      background: #28a745;
-      color: white;
-      padding: 8px 12px;
-      border-radius: 4px;
-      font-weight: bold;
-      font-size: 1rem;
-      min-width: 70px;
-      text-align: center;
-      flex-shrink: 0;
-    }
-    .qty-controls {
-      display: flex;
-      gap: 5px;
-      align-items: center;
-      flex-shrink: 0;
-    }
-    .qty-controls button {
-      width: auto;
-      padding: 5px 10px;
-      font-size: 0.8rem;
-      margin-left: 0;
-      background-color: #0055a5;
-    }
-    .qty-controls button:hover {
-      background-color: #003f7f;
-    }
-    .cost-summary {
-      background: #f0f8ff;
-      border: 2px solid #0055a5;
-      border-radius: 8px;
-      padding: 20px;
-      margin-top: 30px;
-      text-align: right;
-    }
-    .cost-summary h3 {
-      color: #0055a5;
-      margin: 0 0 15px 0;
-    }
-    .cost-line {
-      display: flex;
-      justify-content: flex-end;
-      margin-bottom: 10px;
-      font-size: 1rem;
-    }
-    .cost-line strong {
-      margin-left: 20px;
-      min-width: 100px;
-      text-align: right;
-    }
-    .cost-total {
-      border-top: 2px solid #0055a5;
-      padding-top: 15px;
-      margin-top: 15px;
-      font-size: 1.3rem;
-      color: #0055a5;
-    }
-    .no-items {
-        text-align: center;
-        color: #666;
-        padding: 20px;
-    }
-    .template-card {
-      background: #f9f9f9;
-      border: 1px solid #eee;
-      padding: 10px 15px;
-      margin-bottom: 10px;
-      border-radius: 5px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 15px;
-    }
-    .template-card .info {
-      flex: 1;
-    }
-    .template-card button {
-      width: auto;
-      padding: 5px 10px;
-      margin-left: 10px;
-      font-size: 0.8rem;
-    }
-    .template-card .edit-button {
-      background-color: #ffc107;
-      color: #000;
-    }
-    .template-card .edit-button:hover {
-      background-color: #e0a800;
-    }
-    .template-card .delete-button {
-      background-color: #dc3545;
-    }
-    .template-card .delete-button:hover {
-      background-color: #c82333;
-    }
-    .template-form-section {
-      background: #f9f9f9;
-      border: 1px solid #ddd;
-      padding: 20px;
-      border-radius: 8px;
-      margin-bottom: 20px;
-    }
-    .template-form-section h3 {
-      color: #0055a5;
-      margin-top: 0;
-    }
-    .form-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 15px;
-    }
-    .form-row.full {
-      grid-template-columns: 1fr;
-    }
-    /* Modal styles */
-    .modal {
-      display: none;
-      position: fixed;
-      z-index: 1000;
-      left: 0;
-      top: 0;
-      width: 100%;
-      height: 100%;
-      background-color: rgba(0, 0, 0, 0.4);
-    }
-    .modal.show {
-      display: block;
-    }
-    .modal-content {
-      background-color: #fefefe;
-      margin: 10% auto;
-      padding: 20px;
-      border-radius: 8px;
-      width: 90%;
-      max-width: 500px;
-      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-      max-height: 80vh;
-      overflow-y: auto;
-    }
-    .modal-header {
-      font-size: 1.5rem;
-      font-weight: bold;
-      margin-bottom: 15px;
-      color: #0055a5;
-    }
-    .modal-close {
-      float: right;
-      font-size: 28px;
-      font-weight: bold;
-      cursor: pointer;
-      color: #aaa;
-    }
-    .modal-close:hover {
-      color: #000;
-    }
-    .modal-buttons {
-      display: flex;
-      gap: 10px;
-      margin-top: 20px;
-    }
-    .modal-buttons button {
-      flex: 1;
-      padding: 10px;
-    }
-    .cancel-button {
-      background-color: #6c757d;
-    }
-    .cancel-button:hover {
-      background-color: #5a6268;
-    }
-    .autocomplete-suggestions {
-      position: absolute;
-      background: white;
-      border: 1px solid #ddd;
-      border-top: none;
-      max-height: 150px;
-      overflow-y: auto;
-      width: calc(100% - 22px);
-      z-index: 999;
-      border-radius: 0 0 4px 4px;
-    }
-    .autocomplete-item {
-      padding: 10px;
-      cursor: pointer;
-      border-bottom: 1px solid #eee;
-    }
-    .autocomplete-item:hover {
-      background-color: #f0f0f0;
-    }
-    .form-group {
-      position: relative;
-      margin-bottom: 15px;
-    }
-    .info-box {
-      background: #e7f3ff;
-      border-left: 4px solid #0055a5;
-      padding: 15px;
-      margin-bottom: 20px;
-      border-radius: 4px;
-      color: #333;
-    }
-    .info-box strong {
-      color: #0055a5;
-    }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shopping List</title>
+<script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.5.0/firebase-firestore-compat.js"></script>
+<style>
+  :root { --blue:#0055a5; --blue-d:#003f7f; --green:#28a745; --red:#dc3545; --grey:#6c757d; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, sans-serif; background:#f4f4f4; margin:0; padding:1rem; }
+  .container { max-width:1200px; margin:20px auto; background:#fff; padding:20px; border-radius:8px; box-shadow:0 0 10px rgba(0,0,0,.1); }
+  .header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; gap:10px; }
+  h1 { color:var(--blue); margin:0; }
+  h2, h3 { color:var(--blue); }
+  button { cursor:pointer; border:none; border-radius:4px; color:#fff; background:var(--blue); font-size:.9rem; padding:8px 14px; }
+  button:hover { background:var(--blue-d); }
+  .back-button, .cancel-button { background:var(--grey); }
+  .back-button:hover, .cancel-button:hover { background:#5a6268; }
+  .danger { background:var(--red); } .danger:hover { background:#c82333; }
+  .ok { background:var(--green); } .ok:hover { background:#218838; }
+  .warn { background:#ffc107; color:#000; } .warn:hover { background:#e0a800; }
 
-/* Mobile View Styles - COMPACT */
-.mobile-item-card {
-  background: #f9f9f9;
-  border: 1px solid #eee;
-  padding: 8px 12px;
-  margin-bottom: 8px;
-  border-radius: 4px;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
+  .tabs { display:flex; gap:10px; margin-bottom:20px; border-bottom:2px solid #eee; flex-wrap:wrap; }
+  .tab-button { background:none; color:#666; font-size:1rem; padding:10px 20px; border-bottom:3px solid transparent; border-radius:0; }
+  .tab-button:hover { background:none; color:var(--blue); }
+  .tab-button.active { color:var(--blue); border-bottom-color:var(--blue); }
+  .tab-content { display:none; } .tab-content.active { display:block; }
 
-.mobile-item-card.purchased {
-  background: #e6ffe6;
-  opacity: 0.7;
-}
+  label { display:block; margin-bottom:5px; font-weight:bold; }
+  input[type=text], input[type=number], select { width:100%; padding:10px; margin-bottom:15px; border:1px solid #ddd; border-radius:4px; font-size:1rem; }
+  form > button[type=submit] { width:100%; padding:10px; font-size:1rem; }
+  .form-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:15px; }
+  .action-buttons { display:flex; gap:10px; margin-top:30px; padding-top:20px; border-top:2px solid #eee; }
+  .action-buttons button { flex:1; padding:12px; font-weight:bold; }
 
-.mobile-item-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  margin-bottom: 6px;
-  flex-wrap: nowrap;
-  overflow: hidden;
-}
+  .item-card, .template-card { background:#f9f9f9; border:1px solid #eee; padding:10px 15px; margin-bottom:10px; border-radius:5px; display:flex; justify-content:space-between; align-items:center; gap:15px; }
+  .item-card.purchased { background:#e6ffe6; color:#666; }
+  .item-card.purchased .item-info strong { text-decoration:line-through; }
+  .item-card.missing { background:#fff3cd; border-color:#ffc107; }
+  .info, .item-info { flex:1; min-width:0; }
+  .item-description, .route-description { color:#666; font-size:.9em; font-style:italic; margin-top:4px; display:block; }
+  small { display:block; color:#666; margin-top:4px; }
+  .badge { color:#fff; padding:8px 12px; border-radius:4px; font-weight:bold; text-align:center; flex-shrink:0; }
+  .item-qty { background:var(--blue); min-width:50px; } .item-price { background:var(--green); min-width:70px; }
+  .btn-group { display:flex; gap:5px; flex-wrap:wrap; flex-shrink:0; }
+  .btn-group button { padding:5px 10px; font-size:.8rem; }
 
-.mobile-item-name {
-  font-weight: bold;
-  font-size: 0.95rem;
-  color: #333;
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+  .cost-summary { background:#f0f8ff; border:2px solid var(--blue); border-radius:8px; padding:20px; margin-top:30px; text-align:right; display:none; }
+  .cost-summary h3 { margin:0 0 15px; }
+  .cost-line { display:flex; justify-content:flex-end; margin-bottom:10px; }
+  .cost-line strong { margin-left:20px; min-width:100px; text-align:right; }
+  .cost-total { border-top:2px solid var(--blue); padding-top:15px; margin-top:15px; font-size:1.3rem; color:var(--blue); }
+  .no-items { text-align:center; color:#666; padding:20px; }
+  .progress { color:#666; margin:0 0 10px; }
 
-.mobile-item-qty {
-  background: #0055a5;
-  color: white;
-  padding: 2px 7px;
-  border-radius: 3px;
-  font-weight: bold;
-  font-size: 0.75rem;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
+  .floor-plan-container { margin:20px 0; padding:20px; background:#f9f9f9; border-radius:8px; border:2px solid #e9ecef; }
+  #floorPlanCanvas { width:100%; max-width:800px; border:2px solid var(--blue); border-radius:4px; background:#fff; display:block; margin:0 auto; }
+  .route-guide { margin-top:20px; padding:20px; background:#f0f8ff; border-left:4px solid var(--blue); border-radius:4px; }
+  .route-guide h3 { margin-top:0; }
+  .route-item { display:flex; gap:15px; margin-bottom:15px; padding:10px; background:#fff; border-left:4px solid var(--blue); }
+  .route-number { background:var(--blue); color:#fff; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; flex-shrink:0; }
+  .route-details strong { color:var(--blue); font-size:1.1rem; }
 
-.mobile-item-price {
-  background: #28a745;
-  color: white;
-  padding: 2px 7px;
-  border-radius: 3px;
-  font-weight: bold;
-  font-size: 0.75rem;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
+  .template-form-section { background:#f9f9f9; border:1px solid #ddd; padding:20px; border-radius:8px; margin-bottom:20px; }
+  .template-form-section h3 { margin-top:0; }
 
-.mobile-item-description {
-  font-size: 0.8rem;
-  color: #666;
-  font-style: italic;
-  margin-bottom: 6px;
-}
+  .mobile-item-card { background:#f9f9f9; border:1px solid #eee; padding:8px 12px; margin-bottom:8px; border-radius:4px; }
+  .mobile-item-card.purchased { background:#e6ffe6; opacity:.7; }
+  .mobile-item-card.missing { background:#fff3cd; }
+  .mobile-item-header { display:flex; align-items:center; gap:6px; margin-bottom:6px; overflow:hidden; }
+  .mobile-item-name { font-weight:bold; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mobile-item-qty, .mobile-item-price { color:#fff; padding:2px 7px; border-radius:3px; font-weight:bold; font-size:.75rem; flex-shrink:0; }
+  .mobile-item-qty { background:var(--blue); } .mobile-item-price { background:var(--green); }
+  .mobile-item-description { font-size:.8rem; color:#666; font-style:italic; margin-bottom:6px; }
+  .mobile-purchased-button { width:100%; padding:10px; font-weight:bold; }
+  .mobile-purchased-button.is-purchased { background:var(--grey); }
 
-.mobile-purchased-button {
-  background: #0055a5;
-  color: white;
-  border: none;
-  padding: 8px 12px;
-  border-radius: 3px;
-  font-weight: bold;
-  font-size: 0.9rem;
-  cursor: pointer;
-  width: 100%;
-  display: block;
-  box-sizing: border-box;
-}
+  .modal { display:none; position:fixed; z-index:1000; inset:0; background:rgba(0,0,0,.4); }
+  .modal.show { display:block; }
+  .modal-content { background:#fefefe; margin:10% auto; padding:20px; border-radius:8px; width:90%; max-width:500px; max-height:80vh; overflow-y:auto; }
+  .modal-header { font-size:1.5rem; font-weight:bold; margin-bottom:15px; color:var(--blue); }
+  .modal-close { float:right; font-size:28px; font-weight:bold; cursor:pointer; color:#aaa; }
+  .modal-close:hover { color:#000; }
+  .modal-buttons { display:flex; gap:10px; margin-top:20px; }
+  .modal-buttons button { flex:1; padding:10px; }
 
-.mobile-purchased-button:hover {
-  background: #003f7f;
-}
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 18px; border-radius:6px; opacity:0; pointer-events:none; transition:opacity .3s; z-index:2000; max-width:90%; }
+  #toast.show { opacity:1; } #toast.error { background:var(--red); }
 
-.mobile-purchased-button.is-purchased {
-  background: #6c757d;
-}
-
-.mobile-purchased-button.is-purchased:hover {
-  background: #5a6268;
-}
-
-    @media (max-width: 768px) {
-      .tab-button.mobile-only {
-        display: block;
-      }
-      .tab-button.desktop-only {
-        display: none;
-      }
-      .action-buttons {
-        flex-direction: column;
-      }
-      .item-card {
-        flex-direction: column;
-        align-items: flex-start;
-      }
-      .item-card .actions {
-        width: 100%;
-        margin-top: 10px;
-      }
-      .qty-controls {
-        width: 100%;
-        justify-content: flex-start;
-      }
-      .cost-summary {
-        text-align: left;
-      }
-      .cost-line {
-        justify-content: space-between;
-      }
-      .cost-line strong {
-        margin-left: 0;
-      }
-      .form-row {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    @media (max-width: 480px) {
-      /* Flexbox layout handles small screens natively now */
-    }
-  </style>
+  @media (max-width:768px) {
+    .action-buttons { flex-direction:column; }
+    .item-card, .template-card { flex-direction:column; align-items:flex-start; }
+    .btn-group { width:100%; }
+    .cost-summary { text-align:left; }
+    .cost-line { justify-content:space-between; } .cost-line strong { margin-left:0; }
+  }
+</style>
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <h1>Shopping List</h1>
-      <button class="back-button" onclick="goBack()">Back to Home</button>
+<div class="container">
+  <div class="header">
+    <h1>Shopping List</h1>
+    <button class="back-button" onclick="location.href='index.html'">Back to Home</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-button active" data-tab="shopping">Shopping List</button>
+    <button class="tab-button" data-tab="mobile">Mobile View</button>
+    <button class="tab-button" data-tab="route">Shop Route</button>
+    <button class="tab-button" data-tab="templates">Item Templates</button>
+  </div>
+
+  <!-- Shopping List -->
+  <div class="tab-content active" id="shopping-tab">
+    <form id="addItemForm" autocomplete="off">
+      <label for="itemName">Item Name:</label>
+      <input type="text" id="itemName" list="templateNames" placeholder="e.g., Apples" required />
+      <datalist id="templateNames"></datalist>
+
+      <label for="itemDescription">Description (optional):</label>
+      <input type="text" id="itemDescription" placeholder="e.g., For curry, boneless" />
+
+      <label for="itemQty">Quantity:</label>
+      <input type="number" id="itemQty" min="1" value="1" required />
+
+      <button type="submit">Add Item</button>
+    </form>
+
+    <div style="margin-top:30px;border-top:1px solid #eee;padding-top:20px">
+      <h2>Your List</h2>
+      <p class="progress" id="progress"></p>
+      <div id="itemsContainer"></div>
     </div>
 
-    <div class="tabs">
-      <button class="tab-button active" data-tab="shopping">Shopping List</button>
-      <button class="tab-button mobile-only" data-tab="mobile">Mobile View</button>
-      <button class="tab-button" data-tab="route">Shop Route</button>
-      <button class="tab-button" data-tab="templates">Item Templates</button>
+    <div class="cost-summary">
+      <h3>Cost Summary</h3>
+      <div class="cost-line"><span>Unpurchased Items:</span><strong class="c-unp">£0.00</strong></div>
+      <div class="cost-line"><span>Purchased Items:</span><strong class="c-pur">£0.00</strong></div>
+      <div class="cost-line cost-total"><span>Estimated Total:</span><strong class="c-tot">£0.00</strong></div>
     </div>
 
-    <!-- Shopping List Tab (Desktop) -->
-    <div class="tab-content active" id="shopping-tab">
-      <form id="addItemForm">
-        <label for="itemName">Item Name:</label>
-        <div class="form-group">
-          <input type="text" id="itemName" placeholder="e.g., Apples" required />
-          <div id="autocompleteSuggestions" class="autocomplete-suggestions"></div>
-        </div>
-
-        <label for="itemDescription">Description (optional):</label>
-        <input type="text" id="itemDescription" placeholder="e.g., For curry, boneless" />
-
-        <label for="itemQty">Quantity:</label>
-        <input type="number" id="itemQty" placeholder="e.g., 2" min="1" value="1" required />
-
-        <button type="submit">Add Item</button>
-      </form>
-
-      <div id="shoppingListDisplay">
-        <h2>Your List</h2>
-        <div id="itemsContainer">
-          <p class="no-items">No items in your list yet. Add some above!</p>
-        </div>
-      </div>
-
-      <div class="cost-summary" id="costSummary" style="display: none;">
-        <h3>Cost Summary</h3>
-        <div class="cost-line">
-          <span>Unpurchased Items:</span>
-          <strong id="unpurchasedCost">£0.00</strong>
-        </div>
-        <div class="cost-line">
-          <span>Purchased Items:</span>
-          <strong id="purchasedCost">£0.00</strong>
-        </div>
-        <div class="cost-line cost-total">
-          <span>Estimated Total:</span>
-          <strong id="totalCost">£0.00</strong>
-        </div>
-      </div>
-
-      <div class="action-buttons">
-        <button class="danger" onclick="clearAllPurchased()">Clear Purchased Items</button>
-        <button onclick="markAllPurchased()">Mark All as Purchased</button>
-      </div>
-    </div>
-
-    <!-- Mobile View Tab -->
-    <div class="tab-content" id="mobile-tab">
-      <h2>Shopping Mode</h2>
-      <div id="mobileItemsContainer">
-        <p class="no-items">No items in your list yet. Add some on the Shopping List tab!</p>
-      </div>
-
-      <div class="cost-summary" id="mobileCostSummary" style="display: none;">
-        <h3>Cost Summary</h3>
-        <div class="cost-line">
-          <span>Unpurchased Items:</span>
-          <strong id="mobileUnpurchasedCost">£0.00</strong>
-        </div>
-        <div class="cost-line">
-          <span>Purchased Items:</span>
-          <strong id="mobilePurchasedCost">£0.00</strong>
-        </div>
-        <div class="cost-line cost-total">
-          <span>Estimated Total:</span>
-          <strong id="mobileTotalCost">£0.00</strong>
-        </div>
-      </div>
-
-      <div class="action-buttons" style="margin-top: 20px;">
-        <button class="danger" onclick="clearAllPurchased()">Clear Purchased</button>
-      </div>
-    </div>
-
-    <!-- Shop Route Tab -->
-    <div class="tab-content" id="route-tab">
-      <h2>Your Shopping Route</h2>
-      <div class="floor-plan-container">
-        <canvas id="floorPlanCanvas" class="floor-plan-canvas"></canvas>
-      </div>
-      <div class="route-guide" id="routeGuideContainer">
-        <h3>Shopping Sequence</h3>
-        <div id="routeGuideItems">
-          <p class="no-items">Add items to your list to see your route</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Item Templates Tab -->
-    <div class="tab-content" id="templates-tab">
-      <h2>Manage Item Templates</h2>
-      <p style="color: #666; margin-bottom: 20px;">Set up your item locations and prices here once. When you add items to your shopping list, they'll automatically use these details.</p>
-      
-      <div class="template-form-section">
-        <h3>Add New Template</h3>
-        <form id="addTemplateForm">
-          <label for="templateItemName">Item Name:</label>
-          <input type="text" id="templateItemName" placeholder="e.g., Apples" required />
-
-          <div class="form-row">
-            <div>
-              <label for="templateIsle">Isle:</label>
-              <input type="number" id="templateIsle" placeholder="e.g., 1" required />
-            </div>
-            <div>
-              <label for="templatePosition">Position:</label>
-              <select id="templatePosition" required>
-                <option value="">Select Position</option>
-                <option value="Start">Start</option>
-                <option value="Middle">Middle</option>
-                <option value="End">End</option>
-              </select>
-            </div>
-            <div>
-              <label for="templateSide">Side:</label>
-              <select id="templateSide" required>
-                <option value="">Select Side</option>
-                <option value="Left">Left</option>
-                <option value="Right">Right</option>
-                <option value="End">End</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div>
-              <label for="templatePrice">Price (per unit):</label>
-              <input type="number" id="templatePrice" step="0.01" min="0" placeholder="e.g., 2.50" />
-            </div>
-            <div>
-              <label for="templatePickOrder">Pick Order:</label>
-              <input type="number" id="templatePickOrder" min="1" placeholder="e.g., 1, 2, 3..." required />
-            </div>
-          </div>
-
-          <button type="submit">Add Template</button>
-        </form>
-      </div>
-
-      <h3>Your Templates</h3>
-      <div id="templatesContainer">
-        <p class="no-items">No item templates yet. Add one above!</p>
-      </div>
+    <div class="action-buttons">
+      <button class="danger" data-global="clear">Clear Purchased Items</button>
+      <button class="ok" data-global="markAll">Mark All as Purchased</button>
     </div>
   </div>
 
-  <!-- Edit Item Modal (simplified for shopping list items) -->
-  <div id="editModal" class="modal">
-    <div class="modal-content">
-      <span class="modal-close">&times;</span>
-      <div class="modal-header">Edit Item</div>
-      <form id="editForm">
-        <label for="editItemName">Item Name:</label>
-        <input type="text" id="editItemName" disabled />
+  <!-- Mobile -->
+  <div class="tab-content" id="mobile-tab">
+    <h2>Shopping Mode</h2>
+    <p class="progress" id="mobileProgress"></p>
+    <div id="mobileItemsContainer"></div>
+    <div class="cost-summary">
+      <h3>Cost Summary</h3>
+      <div class="cost-line"><span>Unpurchased Items:</span><strong class="c-unp">£0.00</strong></div>
+      <div class="cost-line"><span>Purchased Items:</span><strong class="c-pur">£0.00</strong></div>
+      <div class="cost-line cost-total"><span>Estimated Total:</span><strong class="c-tot">£0.00</strong></div>
+    </div>
+    <div class="action-buttons"><button class="danger" data-global="clear">Clear Purchased</button></div>
+  </div>
 
-        <label for="editItemDescription">Description (optional):</label>
-        <input type="text" id="editItemDescription" />
-
-        <label for="editItemQty">Quantity:</label>
-        <input type="number" id="editItemQty" min="1" required />
-
-        <div class="modal-buttons">
-          <button type="button" class="cancel-button" id="cancelEditButton">Cancel</button>
-          <button type="submit">Save Changes</button>
-        </div>
-      </form>
+  <!-- Route -->
+  <div class="tab-content" id="route-tab">
+    <h2>Your Shopping Route</h2>
+    <div class="floor-plan-container"><canvas id="floorPlanCanvas"></canvas></div>
+    <div class="route-guide">
+      <h3>Shopping Sequence</h3>
+      <div id="routeGuideItems"></div>
     </div>
   </div>
 
-  <!-- Edit Template Modal -->
-  <div id="editTemplateModal" class="modal">
-    <div class="modal-content">
-      <span class="modal-close">&times;</span>
-      <div class="modal-header">Edit Template</div>
-      <form id="editTemplateForm">
-        <label for="editTemplateItemName">Item Name:</label>
-        <input type="text" id="editTemplateItemName" disabled />
+  <!-- Templates -->
+  <div class="tab-content" id="templates-tab">
+    <h2>Manage Item Templates</h2>
+    <p style="color:#666">Set up item locations and prices once. Items you add to the list use these details automatically.</p>
 
-        <label for="editTemplateIsle">Isle:</label>
-        <input type="number" id="editTemplateIsle" required />
-
-        <label for="editTemplatePosition">Position:</label>
-        <select id="editTemplatePosition" required>
-          <option value="">Select Position</option>
-          <option value="Start">Start</option>
-          <option value="Middle">Middle</option>
-          <option value="End">End</option>
-        </select>
-
-        <label for="editTemplateSide">Side:</label>
-        <select id="editTemplateSide" required>
-          <option value="">Select Side</option>
-          <option value="Left">Left</option>
-          <option value="Right">Right</option>
-          <option value="End">End</option>
-        </select>
-
-        <label for="editTemplatePrice">Price (per unit):</label>
-        <input type="number" id="editTemplatePrice" step="0.01" min="0" placeholder="e.g., 2.50" />
-
-        <label for="editTemplatePickOrder">Pick Order:</label>
-        <input type="number" id="editTemplatePickOrder" min="1" placeholder="e.g., 1, 2, 3..." required />
-
-        <div class="modal-buttons">
-          <button type="button" class="cancel-button" id="cancelEditTemplateButton">Cancel</button>
-          <button type="submit">Save Changes</button>
+    <div class="template-form-section">
+      <h3>Add New Template</h3>
+      <form id="addTemplateForm">
+        <label for="tName">Item Name:</label>
+        <input type="text" id="tName" placeholder="e.g., Apples" required />
+        <div class="form-row">
+          <div><label for="tIsle">Aisle (1-5):</label><input type="number" id="tIsle" min="1" max="5" required /></div>
+          <div><label for="tPosition">Position:</label>
+            <select id="tPosition" required><option value="">Select Position</option><option>Start</option><option>Middle</option><option>End</option></select></div>
+          <div><label for="tSide">Side:</label>
+            <select id="tSide" required><option value="">Select Side</option><option>Left</option><option>Right</option><option>End</option></select></div>
         </div>
+        <div class="form-row">
+          <div><label for="tPrice">Price (per unit):</label><input type="number" id="tPrice" step="0.01" min="0" placeholder="e.g., 2.50" /></div>
+          <div><label for="tPick">Pick Order:</label><input type="number" id="tPick" min="1" placeholder="1, 2, 3..." required /></div>
+        </div>
+        <button type="submit">Add Template</button>
       </form>
     </div>
+
+    <h3>Your Templates</h3>
+    <div id="templatesContainer"></div>
   </div>
+</div>
 
-  <script>
-    const firebaseConfig = {
-      apiKey: "AIzaSyDJXVZE2VZXPH9jJvzgz9ozBvvbiJfmLbw",
-      authDomain: "teamdennisontracker.firebaseapp.com",
-      projectId: "teamdennisontracker",
-      storageBucket: "teamdennisontracker.firebasestorage.app",
-      messagingSenderId: "915336870349",
-      appId: "1:915336870349:web:c070e9b3fc0b689fe62c84"
-    };
+<!-- Edit item modal -->
+<div id="editModal" class="modal">
+  <div class="modal-content">
+    <span class="modal-close" data-close>&times;</span>
+    <div class="modal-header">Edit Item</div>
+    <form id="editForm">
+      <label>Item Name:</label><input type="text" id="eName" disabled />
+      <label for="eDesc">Description (optional):</label><input type="text" id="eDesc" />
+      <label for="eQty">Quantity:</label><input type="number" id="eQty" min="1" required />
+      <div class="modal-buttons">
+        <button type="button" class="cancel-button" data-close>Cancel</button>
+        <button type="submit">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
 
-    firebase.initializeApp(firebaseConfig);
-    const db = firebase.firestore();
+<!-- Edit template modal -->
+<div id="editTemplateModal" class="modal">
+  <div class="modal-content">
+    <span class="modal-close" data-close>&times;</span>
+    <div class="modal-header">Edit Template</div>
+    <form id="editTemplateForm">
+      <label>Item Name:</label><input type="text" id="etName" disabled />
+      <label for="etIsle">Aisle (1-5):</label><input type="number" id="etIsle" min="1" max="5" required />
+      <label for="etPosition">Position:</label>
+      <select id="etPosition" required><option>Start</option><option>Middle</option><option>End</option></select>
+      <label for="etSide">Side:</label>
+      <select id="etSide" required><option>Left</option><option>Right</option><option>End</option></select>
+      <label for="etPrice">Price (per unit):</label><input type="number" id="etPrice" step="0.01" min="0" />
+      <label for="etPick">Pick Order:</label><input type="number" id="etPick" min="1" required />
+      <div class="modal-buttons">
+        <button type="button" class="cancel-button" data-close>Cancel</button>
+        <button type="submit">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
 
-    // Back button function
-    function goBack() {
-      window.location.href = "index.html";
-    }
+<div id="toast"></div>
 
-    // Tab switching
-    const tabButtons = document.querySelectorAll('.tab-button');
-    const tabContents = document.querySelectorAll('.tab-content');
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyDJXVZE2VZXPH9jJvzgz9ozBvvbiJfmLbw",
+  authDomain: "teamdennisontracker.firebaseapp.com",
+  projectId: "teamdennisontracker",
+  storageBucket: "teamdennisontracker.firebasestorage.app",
+  messagingSenderId: "915336870349",
+  appId: "1:915336870349:web:c070e9b3fc0b689fe62c84"
+});
+const db = firebase.firestore();
+// Keep working with patchy shop wifi; syncs when back online
+db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
 
-    tabButtons.forEach(button => {
-      button.addEventListener('click', () => {
-        const tabName = button.dataset.tab;
-        
-        tabButtons.forEach(b => b.classList.remove('active'));
-        tabContents.forEach(c => c.classList.remove('active'));
-        
-        button.classList.add('active');
-        document.getElementById(`${tabName}-tab`).classList.add('active');
-        
-        if (tabName === 'route') {
-          setTimeout(() => drawFloorPlan(), 100); 
-        }
-      });
-    });
+// ---------- Config & helpers ----------
+const AISLES = [ {n:5,d:'UP'}, {n:4,d:'DOWN'}, {n:3,d:'UP'}, {n:2,d:'DOWN'}, {n:1,d:'UP'} ];
+const POS = { Start:1, Middle:2, End:3 };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '£' + n.toFixed(2);
+const key = s => s.trim().toLowerCase();
 
-    // Modal setup
-    const editModal = document.getElementById('editModal');
-    const editTemplateModal = document.getElementById('editTemplateModal');
-    const modalClose = document.querySelectorAll('.modal-close');
-    const cancelEditButton = document.getElementById('cancelEditButton');
-    const cancelEditTemplateButton = document.getElementById('cancelEditTemplateButton');
-    let editingItemId = null;
-    let editingTemplateId = null;
+let items = [], templates = [], tplMap = new Map();
+let editingItemId = null, editingTemplateId = null;
 
-    modalClose.forEach(close => {
-      close.addEventListener('click', () => {
-        editModal.classList.remove('show');
-        editTemplateModal.classList.remove('show');
-      });
-    });
+let toastTimer;
+function toast(msg, isError) {
+  const t = $('toast');
+  t.textContent = msg; t.className = 'show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 2500);
+}
+async function run(fn, failMsg) {
+  try { await fn(); } catch (e) { console.error(e); toast(failMsg, true); }
+}
+const tpl = name => tplMap.get(key(name));
 
-    cancelEditButton.addEventListener('click', () => {
-      editModal.classList.remove('show');
-    });
+// One shared sort: unpurchased first, then aisle > position > pick order > side. Items without a template go last.
+function cmp(a, b) {
+  if (a.purchased !== b.purchased) return a.purchased - b.purchased;
+  const A = tpl(a.name), B = tpl(b.name);
+  if (!A || !B) return !A - !B;
+  return (A.isle - B.isle) || (POS[A.position] - POS[B.position]) ||
+         ((A.pickOrder || 1) - (B.pickOrder || 1)) || A.side.localeCompare(B.side);
+}
+const sorted = () => [...items].sort(cmp);
+const where = t => t ? `Aisle ${esc(t.isle)}, ${esc(t.position)}, ${esc(t.side)} (Pick Order: ${esc(t.pickOrder || 1)})`
+                     : '⚠ No template – add it in Item Templates';
 
-    cancelEditTemplateButton.addEventListener('click', () => {
-      editTemplateModal.classList.remove('show');
-    });
+// ---------- Firestore listeners ----------
+db.collection('itemTemplates').onSnapshot(snap => {
+  templates = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+  tplMap = new Map(templates.map(t => [key(t.name), t]));
+  render();
+}, e => { console.error(e); toast('Could not load templates', true); });
 
-    window.addEventListener('click', (e) => {
-      if (e.target === editModal) {
-        editModal.classList.remove('show');
-      }
-      if (e.target === editTemplateModal) {
-        editTemplateModal.classList.remove('show');
-      }
-    });
+db.collection('shoppingList').orderBy('timestamp', 'asc').onSnapshot(snap => {
+  items = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+  render();
+}, e => { console.error(e); toast('Could not load shopping list', true); });
 
-    // Elements
-    const addItemForm = document.getElementById('addItemForm');
-    const addTemplateForm = document.getElementById('addTemplateForm');
-    const itemNameInput = document.getElementById('itemName');
-    const itemDescriptionInput = document.getElementById('itemDescription');
-    const itemQtyInput = document.getElementById('itemQty');
-    const itemsContainer = document.getElementById('itemsContainer');
-    const mobileItemsContainer = document.getElementById('mobileItemsContainer');
-    const templatesContainer = document.getElementById('templatesContainer');
-    const autocompleteSuggestions = document.getElementById('autocompleteSuggestions');
-    const floorPlanCanvas = document.getElementById('floorPlanCanvas');
-    const costSummary = document.getElementById('costSummary');
+// ---------- Rendering ----------
+function render() {
+  renderList(); renderMobile(); renderTemplates(); renderRouteGuide(); updateCosts();
+  if ($('route-tab').classList.contains('active')) drawFloorPlan();
+}
 
-    let allShoppingItems = [];
-    let allTemplates = [];
+function renderList() {
+  const box = $('itemsContainer');
+  if (!items.length) { box.innerHTML = '<p class="no-items">No items in your list yet. Add some above!</p>'; return; }
+  box.innerHTML = sorted().map(i => {
+    const t = tpl(i.name);
+    return `<div class="item-card ${i.purchased ? 'purchased' : ''} ${t ? '' : 'missing'}">
+      <div class="item-info">
+        <strong>${esc(i.name)}</strong>
+        ${i.description ? `<div class="item-description">${esc(i.description)}</div>` : ''}
+        <small>${where(t)}</small>
+      </div>
+      <div class="badge item-qty">${i.qty}x</div>
+      <div class="badge item-price">${money((t?.price || 0) * i.qty)}</div>
+      <div class="btn-group">
+        <button data-act="dec" data-id="${i.id}" type="button">-</button>
+        <button data-act="inc" data-id="${i.id}" type="button">+</button>
+      </div>
+      <div class="btn-group">
+        <button class="ok" data-act="toggle" data-id="${i.id}" type="button">${i.purchased ? 'Unmark' : 'Purchased'}</button>
+        <button class="warn" data-act="edit" data-id="${i.id}" type="button">Edit</button>
+        <button class="danger" data-act="del" data-id="${i.id}" type="button">Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+}
 
-    // Fetch all templates for autocomplete
-    db.collection('itemTemplates').onSnapshot((snapshot) => {
-      allTemplates = [];
-      snapshot.forEach((doc) => {
-        allTemplates.push({ id: doc.id, ...doc.data() });
-      });
-      renderTemplates();
-      renderShoppingList(allShoppingItems);
-      renderMobileView(allShoppingItems);
-      renderRouteGuide(allShoppingItems);
-      if (document.getElementById('route-tab').classList.contains('active')) {
-        drawFloorPlan();
-      }
-    });
+function renderMobile() {
+  const box = $('mobileItemsContainer');
+  const done = items.filter(i => i.purchased).length;
+  $('progress').textContent = $('mobileProgress').textContent = items.length ? `${done} of ${items.length} items purchased` : '';
+  if (!items.length) { box.innerHTML = '<p class="no-items">No items in your list yet. Add some on the Shopping List tab!</p>'; return; }
+  box.innerHTML = sorted().map(i => {
+    const t = tpl(i.name);
+    return `<div class="mobile-item-card ${i.purchased ? 'purchased' : ''} ${t ? '' : 'missing'}">
+      <div class="mobile-item-header">
+        <span class="mobile-item-name">${esc(i.name)}</span>
+        <span class="mobile-item-qty">${i.qty}x</span>
+        <span class="mobile-item-price">${money((t?.price || 0) * i.qty)}</span>
+      </div>
+      ${i.description ? `<div class="mobile-item-description">${esc(i.description)}</div>` : ''}
+      ${t ? '' : '<div class="mobile-item-description">⚠ No template</div>'}
+      <button class="mobile-purchased-button ${i.purchased ? 'is-purchased' : ''}" data-act="toggle" data-id="${i.id}" type="button">
+        ${i.purchased ? 'Undo' : 'Got It'}
+      </button>
+    </div>`;
+  }).join('');
+}
 
-    // Autocomplete functionality
-    itemNameInput.addEventListener('input', (e) => {
-      const value = e.target.value.toLowerCase().trim();
-      autocompleteSuggestions.innerHTML = '';
+function renderTemplates() {
+  const list = [...templates].sort((a, b) => a.name.localeCompare(b.name));
+  $('templateNames').innerHTML = list.map(t => `<option value="${esc(t.name)}">`).join('');
+  $('templatesContainer').innerHTML = list.length ? list.map(t => `
+    <div class="template-card">
+      <div class="info">
+        <strong>${esc(t.name)}</strong>
+        <small>${where(t)}</small>
+        <small>Price: ${money(t.price || 0)} per unit</small>
+      </div>
+      <div class="btn-group">
+        <button class="warn" data-tact="edit" data-id="${t.id}" type="button">Edit</button>
+        <button class="danger" data-tact="del" data-id="${t.id}" type="button">Delete</button>
+      </div>
+    </div>`).join('') : '<p class="no-items">No item templates yet. Add one above!</p>';
+}
 
-      if (value.length === 0) {
-        return;
-      }
+function renderRouteGuide() {
+  const route = sorted().filter(i => !i.purchased && tpl(i.name));
+  $('routeGuideItems').innerHTML = route.length ? route.map((i, n) => {
+    const t = tpl(i.name);
+    return `<div class="route-item">
+      <div class="route-number">${n + 1}</div>
+      <div class="route-details">
+        <strong>${esc(i.name)} (x${i.qty}) - ${money((t.price || 0) * i.qty)}</strong>
+        ${i.description ? `<span class="route-description">${esc(i.description)}</span>` : ''}
+        <small>${where(t)}</small>
+      </div></div>`;
+  }).join('') : '<p class="no-items">No items to shop for. Add items to see your route!</p>';
+}
 
-      const matches = allTemplates.filter(template =>
-        template.name.toLowerCase().includes(value)
-      );
+function updateCosts() {
+  let unp = 0, pur = 0;
+  items.forEach(i => { const v = (tpl(i.name)?.price || 0) * i.qty; i.purchased ? pur += v : unp += v; });
+  document.querySelectorAll('.c-unp').forEach(e => e.textContent = money(unp));
+  document.querySelectorAll('.c-pur').forEach(e => e.textContent = money(pur));
+  document.querySelectorAll('.c-tot').forEach(e => e.textContent = money(unp + pur));
+  document.querySelectorAll('.cost-summary').forEach(e => e.style.display = items.length ? 'block' : 'none');
+}
 
-      if (matches.length === 0) {
-        return;
-      }
+// ---------- Floor plan ----------
+function drawFloorPlan() {
+  const canvas = $('floorPlanCanvas'), ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.clientWidth, H = Math.max(400, W * 0.6);
+  canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      matches.slice(0, 5).forEach(template => {
-        const suggestionDiv = document.createElement('div');
-        suggestionDiv.classList.add('autocomplete-item');
-        suggestionDiv.textContent = template.name;
-        suggestionDiv.addEventListener('click', () => {
-          itemNameInput.value = template.name;
-          itemDescriptionInput.value = '';
-          itemQtyInput.value = 1;
-          autocompleteSuggestions.innerHTML = '';
-          itemNameInput.focus();
-        });
-        autocompleteSuggestions.appendChild(suggestionDiv);
-      });
-    });
+  const padX = 40, padTop = 45, padBottom = 60;
+  const w = W - 2 * padX, h = H - padTop - padBottom;
+  const gap = 15, aw = (w - (AISLES.length - 1) * gap) / AISLES.length;
+  const top = padTop, bottom = padTop + h;
+  const xStart = i => padX + i * (aw + gap);
+  const xMid = i => xStart(i) + aw / 2;
 
-    // Close autocomplete when clicking outside
-    document.addEventListener('click', (e) => {
-      if (e.target !== itemNameInput) {
-        autocompleteSuggestions.innerHTML = '';
-      }
-    });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#0055a5'; ctx.lineWidth = 3; ctx.strokeRect(padX, top, w, h);
 
-    // Function to add a new item
-    addItemForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
+  AISLES.forEach((a, i) => {
+    ctx.fillStyle = '#f5f5f5'; ctx.fillRect(xStart(i), top, aw, h);
+    // aisle number tag
+    ctx.fillStyle = '#a6d9f5'; ctx.strokeStyle = '#0055a5'; ctx.lineWidth = 1.5;
+    ctx.fillRect(xMid(i) - 15, top - 29, 30, 24); ctx.strokeRect(xMid(i) - 15, top - 29, 30, 24);
+    ctx.fillStyle = '#0055a5'; ctx.font = 'bold 14px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(a.n, xMid(i), top - 17);
+    // direction arrow
+    const y1 = top + h * 0.7, y2 = top + h * 0.3, up = a.d === 'UP';
+    const from = up ? y1 : y2, to = up ? y2 : y1, dir = up ? 1 : -1;
+    ctx.beginPath(); ctx.lineWidth = 2;
+    ctx.moveTo(xMid(i), from); ctx.lineTo(xMid(i), to);
+    ctx.lineTo(xMid(i) - 6, to + 8 * dir); ctx.moveTo(xMid(i), to); ctx.lineTo(xMid(i) + 6, to + 8 * dir);
+    ctx.stroke();
+  });
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 4;
+  for (let i = 0; i < AISLES.length - 1; i++) {
+    const sx = xStart(i) + aw + gap / 2;
+    ctx.beginPath(); ctx.moveTo(sx, top); ctx.lineTo(sx, bottom); ctx.stroke();
+  }
 
-      const itemName = itemNameInput.value.trim();
-      const itemDescription = itemDescriptionInput.value.trim();
-      const itemQty = parseInt(itemQtyInput.value);
+  // entry (bottom of aisle 1)
+  const entryIdx = AISLES.findIndex(a => a.n === 1);
+  const ex = xMid(entryIdx), ey = bottom + 20;
+  ctx.fillStyle = '#ff6b6b'; ctx.beginPath(); ctx.arc(ex, ey, 10, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#000'; ctx.font = 'bold 12px Arial'; ctx.textBaseline = 'top'; ctx.fillText('ENTRY', ex, ey + 12);
 
-      if (!itemName || isNaN(itemQty) || itemQty < 1) {
-        alert('Please fill in all required fields correctly.');
-        return;
-      }
-
-      const template = allTemplates.find(t => t.name.toLowerCase() === itemName.toLowerCase());
-
-      if (!template) {
-        alert('This item does not exist in your templates. Please add it to Item Templates first.');
-        return;
-      }
-
-      try {
-        await db.collection('shoppingList').add({
-          name: itemName,
-          description: itemDescription,
-          qty: itemQty,
-          purchased: false,
-          timestamp: firebase.firestore.FieldValue.serverTimestamp()
-        });
-
-        addItemForm.reset();
-        itemQtyInput.value = 1;
-        itemNameInput.focus();
-      } catch (error) {
-        console.error("Error adding document: ", error);
-        alert("Failed to add item. Please try again.");
-      }
-    });
-
-    // Add template form
-    addTemplateForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-
-      const templateName = document.getElementById('templateItemName').value.trim();
-      const templateIsle = parseInt(document.getElementById('templateIsle').value);
-      const templatePosition = document.getElementById('templatePosition').value;
-      const templateSide = document.getElementById('templateSide').value;
-      const templatePrice = parseFloat(document.getElementById('templatePrice').value) || 0;
-      const templatePickOrder = parseInt(document.getElementById('templatePickOrder').value);
-
-      if (!templateName || isNaN(templateIsle) || !templatePosition || !templateSide || isNaN(templatePickOrder)) {
-        alert('Please fill in all required fields correctly.');
-        return;
-      }
-
-      const existingTemplate = allTemplates.find(t => t.name.toLowerCase() === templateName.toLowerCase());
-      if (existingTemplate) {
-        alert('This item template already exists!');
-        return;
-      }
-
-      try {
-        await db.collection('itemTemplates').add({
-          name: templateName,
-          isle: templateIsle,
-          position: templatePosition,
-          side: templateSide,
-          price: templatePrice,
-          pickOrder: templatePickOrder
-        });
-
-        addTemplateForm.reset();
-        document.getElementById('templateItemName').focus();
-        alert('Template added successfully!');
-      } catch (error) {
-        console.error("Error adding template: ", error);
-        alert("Failed to add template. Please try again.");
-      }
-    });
-
-    // Helper function to get template data for a shopping item
-    function getTemplateForItem(itemName) {
-      return allTemplates.find(t => t.name.toLowerCase() === itemName.toLowerCase());
-    }
-
-    // Calculate costs
-    function calculateCosts() {
-      let unpurchasedTotal = 0;
-      let purchasedTotal = 0;
-
-      allShoppingItems.forEach(item => {
-        const template = getTemplateForItem(item.name);
-        const price = template ? (template.price || 0) : 0;
-        const itemTotal = price * item.qty;
-
-        if (item.purchased) {
-          purchasedTotal += itemTotal;
-        } else {
-          unpurchasedTotal += itemTotal;
-        }
-      });
-
-      const totalCost = unpurchasedTotal + purchasedTotal;
-
-      document.getElementById('unpurchasedCost').textContent = '£' + unpurchasedTotal.toFixed(2);
-      document.getElementById('purchasedCost').textContent = '£' + purchasedTotal.toFixed(2);
-      document.getElementById('totalCost').textContent = '£' + totalCost.toFixed(2);
-
-      document.getElementById('mobileUnpurchasedCost').textContent = '£' + unpurchasedTotal.toFixed(2);
-      document.getElementById('mobilePurchasedCost').textContent = '£' + purchasedTotal.toFixed(2);
-      document.getElementById('mobileTotalCost').textContent = '£' + totalCost.toFixed(2);
-
-      const mobileCostSummary = document.getElementById('mobileCostSummary');
-      if (allShoppingItems.length > 0) {
-        costSummary.style.display = 'block';
-        mobileCostSummary.style.display = 'block';
-      } else {
-        costSummary.style.display = 'none';
-        mobileCostSummary.style.display = 'none';
-      }
-    }
-
-    // Function to render the shopping list
-    const renderShoppingList = (items) => {
-      itemsContainer.innerHTML = '';
-
-      if (items.length === 0) {
-        itemsContainer.innerHTML = '<p class="no-items">No items in your list yet. Add some above!</p>';
-        costSummary.style.display = 'none';
-        return;
-      }
-
-      const positionOrder = {
-        "Start": 1,
-        "Middle": 2,
-        "End": 3
-      };
-
-      items.sort((a, b) => {
-        const templateA = getTemplateForItem(a.name);
-        const templateB = getTemplateForItem(b.name);
-
-        if (!templateA || !templateB) return 0;
-
-        if (a.purchased !== b.purchased) {
-            return a.purchased - b.purchased;
-        }
-        if (templateA.isle !== templateB.isle) {
-          return templateA.isle - templateB.isle;
-        }
-        if (positionOrder[templateA.position] !== positionOrder[templateB.position]) {
-          return positionOrder[templateA.position] - positionOrder[templateB.position];
-        }
-        const pickOrderA = templateA.pickOrder || 1;
-        const pickOrderB = templateB.pickOrder || 1;
-        if (pickOrderA !== pickOrderB) {
-          return pickOrderA - pickOrderB;
-        }
-        if (templateA.side !== templateB.side) {
-            return templateA.side.localeCompare(templateB.side);
-        }
-        return 0;
-      });
-
-      items.forEach(item => {
-        const template = getTemplateForItem(item.name);
-        
-        if (!template) {
-          return;
-        }
-
-        const price = template.price || 0;
-        const itemTotal = (price * item.qty).toFixed(2);
-
-        const itemCard = document.createElement('div');
-        itemCard.classList.add('item-card');
-        if (item.purchased) {
-            itemCard.classList.add('purchased');
-        }
-        itemCard.innerHTML = `
-          <div class="item-info">
-            <strong>${item.name}</strong>
-            ${item.description ? `<div class="item-description">${item.description}</div>` : ''}
-            <small>Isle ${template.isle}, ${template.position}, ${template.side} (Pick Order: ${template.pickOrder || 1})</small>
-          </div>
-          <div class="item-qty">${item.qty}x</div>
-          <div class="item-price">£${itemTotal}</div>
-          <div class="qty-controls">
-            <button class="qty-decrease-button" data-id="${item.id}" type="button">-</button>
-            <button class="qty-increase-button" data-id="${item.id}" type="button">+</button>
-          </div>
-          <div class="actions">
-            <button class="purchased-button" data-id="${item.id}" data-purchased="${item.purchased}" type="button">
-                ${item.purchased ? 'Unmark' : 'Purchased'}
-            </button>
-            <button class="edit-button" data-id="${item.id}" data-name="${item.name}" type="button">Edit</button>
-            <button class="delete-button" data-id="${item.id}" type="button">Delete</button>
-          </div>
-        `;
-        itemsContainer.appendChild(itemCard);
-      });
-
-      calculateCosts();
-    };
-
-// Function to render mobile view
-const renderMobileView = (items) => {
-  mobileItemsContainer.innerHTML = '';
-
-  if (items.length === 0) {
-    mobileItemsContainer.innerHTML = '<p class="no-items">No items in your list yet. Add some on the Shopping List tab!</p>';
+  const route = sorted().filter(i => !i.purchased && tpl(i.name));
+  if (!route.length) {
+    ctx.fillStyle = '#999'; ctx.font = '14px Arial'; ctx.textBaseline = 'middle';
+    ctx.fillText('No items to shop for', W / 2, H / 2);
     return;
   }
 
-  const positionOrder = {
-    "Start": 1,
-    "Middle": 2,
-    "End": 3
-  };
-
-  items.sort((a, b) => {
-    const templateA = getTemplateForItem(a.name);
-    const templateB = getTemplateForItem(b.name);
-
-    if (!templateA || !templateB) return 0;
-
-    if (a.purchased !== b.purchased) {
-        return a.purchased - b.purchased;
+  // item positions + a path that walks aisle ends instead of cutting across shelves
+  const pts = [], path = [{ x: ex, y: ey }];
+  let prev = null;
+  route.forEach((item, n) => {
+    const t = tpl(item.name), ai = AISLES.findIndex(a => a.n === Number(t.isle));
+    if (ai < 0) return;
+    const up = AISLES[ai].d === 'UP';
+    let side = t.side;
+    if (!up && side !== 'End') side = side === 'Left' ? 'Right' : 'Left'; // facing the other way
+    const x = side === 'Left' ? xStart(ai) + aw * 0.25 : side === 'Right' ? xStart(ai) + aw * 0.75 : xMid(ai);
+    const y = t.position === 'Start' ? (up ? bottom - 20 : top + 20)
+            : t.position === 'Middle' ? top + h / 2
+            : (up ? top + 20 : bottom - 20);
+    if (prev !== null && prev !== ai) {
+      const exitY = AISLES[prev].d === 'UP' ? top : bottom;
+      path.push({ x: xMid(prev), y: exitY }, { x: xMid(ai), y: exitY });
     }
-    if (templateA.isle !== templateB.isle) {
-      return templateA.isle - templateB.isle;
-    }
-    if (positionOrder[templateA.position] !== positionOrder[templateB.position]) {
-      return positionOrder[templateA.position] - positionOrder[templateB.position];
-    }
-    const pickOrderA = templateA.pickOrder || 1;
-    const pickOrderB = templateB.pickOrder || 1;
-    if (pickOrderA !== pickOrderB) {
-      return pickOrderA - pickOrderB;
-    }
-    if (templateA.side !== templateB.side) {
-        return templateA.side.localeCompare(templateB.side);
-    }
-    return 0;
+    if (prev !== ai) path.push({ x: xMid(ai), y: up ? bottom - 10 : top + 10 });
+    path.push({ x, y });
+    pts.push({ x, y, n });
+    prev = ai;
   });
 
-  items.forEach(item => {
-    const template = getTemplateForItem(item.name);
-    
-    if (!template) {
-      return;
-    }
+  ctx.strokeStyle = '#28a745'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]);
+  ctx.beginPath(); path.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+  ctx.setLineDash([]);
 
-    const price = template.price || 0;
-    const itemTotal = (price * item.qty).toFixed(2);
-
-    const mobileCard = document.createElement('div');
-    mobileCard.classList.add('mobile-item-card');
-    if (item.purchased) {
-        mobileCard.classList.add('purchased');
-    }
-    mobileCard.innerHTML = `
-      <div class="mobile-item-header">
-        <span class="mobile-item-name">${item.name}</span>
-        <span class="mobile-item-qty">${item.qty}x</span>
-        <span class="mobile-item-price">£${itemTotal}</span>
-      </div>
-      ${item.description ? `<div class="mobile-item-description">${item.description}</div>` : ''}
-      <button class="mobile-purchased-button ${item.purchased ? 'is-purchased' : ''}" data-id="${item.id}" data-purchased="${item.purchased}" type="button">
-        ${item.purchased ? 'Undo' : 'Got It'}
-      </button>
-    `;
-    mobileItemsContainer.appendChild(mobileCard);
+  pts.forEach(p => {
+    ctx.fillStyle = '#0055a5'; ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(p.n + 1, p.x, p.y);
   });
-};
+}
+window.addEventListener('resize', () => { if ($('route-tab').classList.contains('active')) drawFloorPlan(); });
 
+// ---------- Tabs & modals ----------
+document.querySelectorAll('.tab-button').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('.tab-button, .tab-content').forEach(e => e.classList.remove('active'));
+  btn.classList.add('active');
+  $(btn.dataset.tab + '-tab').classList.add('active');
+  if (btn.dataset.tab === 'route') requestAnimationFrame(drawFloorPlan);
+}));
 
-    // Function to render templates
-    const renderTemplates = () => {
-      templatesContainer.innerHTML = '';
+const closeModals = () => document.querySelectorAll('.modal').forEach(m => m.classList.remove('show'));
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeModals));
+window.addEventListener('click', e => { if (e.target.classList.contains('modal')) closeModals(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModals(); });
 
-      if (allTemplates.length === 0) {
-        templatesContainer.innerHTML = '<p class="no-items">No item templates yet. Add one above!</p>';
-        return;
-      }
+// ---------- Add item ----------
+$('addItemForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('itemName').value.trim(), desc = $('itemDescription').value.trim(), qty = parseInt($('itemQty').value, 10);
+  if (!name || !(qty >= 1)) return toast('Please fill in all required fields.', true);
+  const t = tpl(name);
+  if (!t) return toast('That item has no template yet. Add it in Item Templates first.', true);
 
-      allTemplates.sort((a, b) => a.name.localeCompare(b.name));
-
-      allTemplates.forEach(template => {
-        const templateCard = document.createElement('div');
-        templateCard.classList.add('template-card');
-        templateCard.innerHTML = `
-          <div class="info">
-            <strong>${template.name}</strong> <br>
-            Isle ${template.isle}, ${template.position}, ${template.side} (Pick Order: ${template.pickOrder || 1}) <br>
-            <small>Price: £${(template.price || 0).toFixed(2)} per unit</small>
-          </div>
-          <div>
-            <button class="edit-button" data-id="${template.id}" data-name="${template.name}" type="button">Edit</button>
-            <button class="delete-button" data-id="${template.id}" type="button">Delete</button>
-          </div>
-        `;
-        templatesContainer.appendChild(templateCard);
-      });
-    };
-
-    // Real-time listener for shopping list
-    db.collection('shoppingList').orderBy('timestamp', 'asc')
-      .onSnapshot((snapshot) => {
-        allShoppingItems = [];
-        snapshot.forEach((doc) => {
-          allShoppingItems.push({ id: doc.id, ...doc.data() });
-        });
-        renderShoppingList(allShoppingItems);
-        renderMobileView(allShoppingItems);
-        renderRouteGuide(allShoppingItems);
-        if (document.getElementById('route-tab').classList.contains('active')) {
-            drawFloorPlan();
-        }
-      }, (error) => {
-        console.error("Error fetching shopping list: ", error);
-      });
-
-    // Floor Plan Drawing Function
-    function drawFloorPlan() {
-      const canvas = floorPlanCanvas;
-      const ctx = canvas.getContext('2d');
-      
-      canvas.width = canvas.offsetWidth;
-      canvas.height = Math.max(400, canvas.offsetWidth * 0.6);
-
-      const padding = 40;
-      const width = canvas.width - 2 * padding;
-      const height = canvas.height - 2 * padding;
-
-      // Clear canvas
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // Background
-      ctx.fillStyle = 'white';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      // Store outline
-      ctx.strokeStyle = '#0055a5';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(padding, padding, width, height);
-
-      // Define aisles with their configuration
-      const aisles = [
-        { number: 5, direction: 'UP' },
-        { number: 4, direction: 'DOWN' },
-        { number: 3, direction: 'UP' },
-        { number: 2, direction: 'DOWN' },
-        { number: 1, direction: 'UP' }
-      ];
-
-      const numAisles = aisles.length;
-      const aisleGap = 15;
-      const totalAisleWidth = width - (numAisles - 1) * aisleGap;
-      const individualAisleWidth = totalAisleWidth / numAisles;
-
-      const aisleXStarts = [];
-      for (let i = 0; i < numAisles; i++) {
-        aisleXStarts.push(padding + i * (individualAisleWidth + aisleGap));
-      }
-
-      // Draw each aisle as a distinct rectangle
-      aisleXStarts.forEach((xStart, i) => {
-        const aisleInfo = aisles[i];
-        const xCenter = xStart + individualAisleWidth / 2;
-
-        // Draw aisle background
-        ctx.fillStyle = '#f5f5f5';
-        ctx.fillRect(xStart, padding, individualAisleWidth, height);
-
-        // Draw aisle number as a distinct rectangle
-        const numMarkerWidth = 30;
-        const numMarkerHeight = 24;
-        const numMarkerX = xCenter - numMarkerWidth / 2;
-        const numMarkerY = padding - numMarkerHeight - 5;
-
-        ctx.fillStyle = '#a6d9f5';
-        ctx.strokeStyle = '#0055a5';
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(numMarkerX, numMarkerY, numMarkerWidth, numMarkerHeight);
-        ctx.strokeRect(numMarkerX, numMarkerY, numMarkerWidth, numMarkerHeight);
-
-        ctx.fillStyle = '#0055a5';
-        ctx.font = 'bold 14px Arial';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(aisleInfo.number, xCenter, numMarkerY + numMarkerHeight / 2);
-
-        // Draw direction arrow in center of aisle
-        ctx.strokeStyle = '#0055a5';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-
-        if (aisleInfo.direction === 'UP') {
-          const arrowBaseY = padding + height * 0.7;
-          const arrowTopY = padding + height * 0.3;
-          ctx.moveTo(xCenter, arrowBaseY);
-          ctx.lineTo(xCenter, arrowTopY);
-          ctx.lineTo(xCenter - 6, arrowTopY + 8);
-          ctx.moveTo(xCenter, arrowTopY);
-          ctx.lineTo(xCenter + 6, arrowTopY + 8);
-        } else {
-          const arrowTopY = padding + height * 0.3;
-          const arrowBaseY = padding + height * 0.7;
-          ctx.moveTo(xCenter, arrowTopY);
-          ctx.lineTo(xCenter, arrowBaseY);
-          ctx.lineTo(xCenter - 6, arrowBaseY - 8);
-          ctx.moveTo(xCenter, arrowBaseY);
-          ctx.lineTo(xCenter + 6, arrowBaseY - 8);
-        }
-        ctx.stroke();
-      });
-
-      // Draw distinct separation lines between aisles
-      for (let i = 0; i < numAisles - 1; i++) {
-        const separatorX = aisleXStarts[i] + individualAisleWidth + aisleGap / 2;
-        ctx.strokeStyle = '#333';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(separatorX, padding);
-        ctx.lineTo(separatorX, padding + height);
-        ctx.stroke();
-      }
-
-      // Entry point (bottom center of Isle 1)
-      const entryAisleIndex = aisles.findIndex(a => a.number === 1);
-      const entryX = aisleXStarts[entryAisleIndex] + individualAisleWidth / 2;
-      const entryY = padding + height + 20;
-      ctx.fillStyle = '#ff6b6b';
-      ctx.beginPath();
-      ctx.arc(entryX, entryY, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#000';
-      ctx.font = 'bold 12px Arial';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText('ENTRY', entryX, entryY + 12);
-      
-      // Get unpurchased items
-      const unpurchasedItems = allShoppingItems.filter(item => !item.purchased && getTemplateForItem(item.name));
-
-      if (unpurchasedItems.length === 0) {
-        ctx.fillStyle = '#999';
-        ctx.font = '14px Arial';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('No items to shop for', canvas.width / 2, canvas.height / 2);
-        return;
-      }
-
-      // Sort items for routing
-      const positionOrder = { "Start": 1, "Middle": 2, "End": 3 };
-      unpurchasedItems.sort((a, b) => {
-          const templateA = getTemplateForItem(a.name);
-          const templateB = getTemplateForItem(b.name);
-
-          if (templateA.isle !== templateB.isle) return templateA.isle - templateB.isle;
-          if (positionOrder[templateA.position] !== positionOrder[templateB.position]) return positionOrder[templateA.position] - positionOrder[templateB.position];
-          const pickOrderA = templateA.pickOrder || 1;
-          const pickOrderB = templateB.pickOrder || 1;
-          if (pickOrderA !== pickOrderB) return pickOrderA - pickOrderB;
-          if (templateA.side !== templateB.side) return templateA.side.localeCompare(templateB.side);
-          return 0;
-      });
-
-      // Plot items on the map
-      const itemPositions = [];
-      
-      unpurchasedItems.forEach((item, index) => {
-        const template = getTemplateForItem(item.name);
-        const aisleConfig = aisles.find(aisle => aisle.number === template.isle);
-        
-        if (aisleConfig) {
-          const aisleIndex = aisles.findIndex(aisle => aisle.number === template.isle);
-          const xStart = aisleXStarts[aisleIndex];
-          const xCenter = xStart + individualAisleWidth / 2;
-          const direction = aisleConfig.direction;
-          
-          // Determine X position based on side
-          let itemX;
-          
-          let sideToUse = template.side;
-          if (direction === 'DOWN' && template.side !== 'End') {
-            sideToUse = template.side === 'Left' ? 'Right' : 'Left';
-          }
-          
-          if (sideToUse === 'Left') {
-              itemX = xStart + (individualAisleWidth * 0.25);
-          } else if (sideToUse === 'Right') {
-              itemX = xStart + (individualAisleWidth * 0.75);
-          } else {
-              itemX = xCenter;
-          }
-
-          // Determine Y position based on position in aisle and direction
-          let itemY;
-          if (template.position === 'Start') {
-            itemY = (direction === 'UP') ? (padding + height - 20) : (padding + 20);
-          } else if (template.position === 'Middle') {
-            itemY = padding + height / 2;
-          } else {
-            itemY = (direction === 'UP') ? (padding + 20) : (padding + height - 20);
-          }
-          
-          itemPositions.push({ x: itemX, y: itemY, index: index });
-        }
-      });
-
-      // Draw path connecting items
-      if (itemPositions.length > 0) {
-        ctx.strokeStyle = '#28a745';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(entryX, entryY);
-        
-        itemPositions.forEach(pos => {
-          ctx.lineTo(pos.x, pos.y);
-        });
-        
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      // Draw item circles
-      itemPositions.forEach(pos => {
-        ctx.fillStyle = '#0055a5';
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, 14, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = 'white';
-        ctx.font = 'bold 12px Arial';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pos.index + 1, pos.x, pos.y);
-      });
-
-      if (!window.floorPlanResizeListener) {
-        window.floorPlanResizeListener = true;
-        window.addEventListener('resize', () => {
-          if (document.getElementById('route-tab').classList.contains('active')) {
-            setTimeout(() => drawFloorPlan(), 100);
-          }
-        });
-      }
-    }
-
-    // Route Guide Function
-    function renderRouteGuide(items) {
-      const routeGuideItems = document.getElementById('routeGuideItems');
-      routeGuideItems.innerHTML = '';
-
-      const unpurchasedItems = items.filter(item => !item.purchased && getTemplateForItem(item.name));
-
-      if (unpurchasedItems.length === 0) {
-        routeGuideItems.innerHTML = '<p class="no-items">No items in your list. Add items to see your route!</p>';
-        return;
-      }
-
-      const positionOrder = {
-        "Start": 1,
-        "Middle": 2,
-        "End": 3
-      };
-
-      unpurchasedItems.sort((a, b) => {
-        const templateA = getTemplateForItem(a.name);
-        const templateB = getTemplateForItem(b.name);
-
-        if (templateA.isle !== templateB.isle) {
-          return templateA.isle - templateB.isle;
-        }
-        if (positionOrder[templateA.position] !== positionOrder[templateB.position]) {
-          return positionOrder[templateA.position] - positionOrder[templateB.position];
-        }
-        const pickOrderA = templateA.pickOrder || 1;
-        const pickOrderB = templateB.pickOrder || 1;
-        if (pickOrderA !== pickOrderB) {
-          return pickOrderA - pickOrderB;
-        }
-        if (templateA.side !== templateB.side) {
-            return templateA.side.localeCompare(templateB.side);
-        }
-        return 0;
-      });
-
-      unpurchasedItems.forEach((item, index) => {
-        const template = getTemplateForItem(item.name);
-        const price = template ? (template.price || 0) : 0;
-        const itemTotal = (price * item.qty).toFixed(2);
-
-        const routeItem = document.createElement('div');
-        routeItem.classList.add('route-item');
-        routeItem.innerHTML = `
-          <div class="route-number">${index + 1}</div>
-          <div class="route-details">
-            <strong>${item.name} (x${item.qty}) - £${itemTotal}</strong>
-            ${item.description ? `<span class="route-description">${item.description}</span>` : ''}
-            <small>Isle ${template.isle}, ${template.position}, ${template.side} (Pick Order: ${template.pickOrder || 1})</small>
-          </div>
-        `;
-        routeGuideItems.appendChild(routeItem);
+  run(async () => {
+    // Already on the list and not bought? Bump the quantity instead of adding a duplicate.
+    const dup = items.find(i => !i.purchased && key(i.name) === key(name));
+    if (dup) {
+      await db.collection('shoppingList').doc(dup.id).update({ qty: dup.qty + qty, ...(desc && { description: desc }) });
+      toast(`${t.name} already on list – quantity increased`);
+    } else {
+      await db.collection('shoppingList').add({
+        name: t.name, description: desc, qty, purchased: false,
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
       });
     }
+    e.target.reset(); $('itemQty').value = 1; $('itemName').focus();
+  }, 'Failed to add item. Please try again.');
+});
 
-    // Clear all purchased items
-    async function clearAllPurchased() {
-      if (!confirm('Are you sure you want to delete all purchased items?')) {
-        return;
-      }
+// ---------- Item actions (desktop + mobile) ----------
+async function itemAction(e) {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = btn.dataset.id, item = items.find(i => i.id === id), ref = db.collection('shoppingList').doc(id);
+  if (!item) return;
+  switch (btn.dataset.act) {
+    case 'toggle': return run(() => ref.update({ purchased: !item.purchased }), 'Failed to update item.');
+    case 'inc':    return run(() => ref.update({ qty: item.qty + 1 }), 'Failed to update quantity.');
+    case 'dec':    return item.qty > 1 && run(() => ref.update({ qty: item.qty - 1 }), 'Failed to update quantity.');
+    case 'del':    return confirm(`Delete "${item.name}"?`) && run(() => ref.delete(), 'Failed to delete item.');
+    case 'edit':
+      editingItemId = id;
+      $('eName').value = item.name; $('eDesc').value = item.description || ''; $('eQty').value = item.qty || 1;
+      $('editModal').classList.add('show');
+  }
+}
+$('itemsContainer').addEventListener('click', itemAction);
+$('mobileItemsContainer').addEventListener('click', itemAction);
 
-      try {
-        const purchasedItems = allShoppingItems.filter(item => item.purchased);
-        if (purchasedItems.length === 0) {
-            alert('No purchased items to clear!');
-            return;
-        }
-        const batch = db.batch();
+$('editForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const qty = parseInt($('eQty').value, 10);
+  if (!(qty >= 1)) return toast('Quantity must be at least 1.', true);
+  run(async () => {
+    await db.collection('shoppingList').doc(editingItemId).update({ description: $('eDesc').value.trim(), qty });
+    closeModals();
+  }, 'Failed to update item.');
+});
 
-        purchasedItems.forEach(item => {
-          batch.delete(db.collection('shoppingList').doc(item.id));
-        });
+// ---------- Bulk actions ----------
+function batchOver(list, apply) {
+  const batch = db.batch();
+  list.forEach(i => apply(batch, db.collection('shoppingList').doc(i.id)));
+  return batch.commit();
+}
+document.querySelectorAll('[data-global]').forEach(btn => btn.addEventListener('click', () => {
+  if (btn.dataset.global === 'clear') {
+    const list = items.filter(i => i.purchased);
+    if (!list.length) return toast('No purchased items to clear.');
+    if (!confirm(`Delete ${list.length} purchased item(s)?`)) return;
+    run(() => batchOver(list, (b, r) => b.delete(r)), 'Failed to clear purchased items.');
+  } else {
+    const list = items.filter(i => !i.purchased);
+    if (!list.length) return toast('All items are already purchased.');
+    if (!confirm('Mark all items as purchased?')) return;
+    run(() => batchOver(list, (b, r) => b.update(r, { purchased: true })), 'Failed to mark items as purchased.');
+  }
+}));
 
-        await batch.commit();
-        alert('All purchased items cleared!');
-      } catch (error) {
-        console.error("Error clearing purchased items: ", error);
-        alert("Failed to clear purchased items. Please try again.");
-      }
-    }
+// ---------- Templates ----------
+$('addTemplateForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('tName').value.trim(), isle = parseInt($('tIsle').value, 10), position = $('tPosition').value,
+        side = $('tSide').value, price = parseFloat($('tPrice').value) || 0, pickOrder = parseInt($('tPick').value, 10);
+  if (!name || !(isle >= 1 && isle <= 5) || !position || !side || isNaN(pickOrder)) return toast('Please fill in all required fields correctly.', true);
+  if (tpl(name)) return toast('That item template already exists.', true);
+  run(async () => {
+    await db.collection('itemTemplates').add({ name, isle, position, side, price, pickOrder });
+    e.target.reset(); $('tName').focus(); toast('Template added');
+  }, 'Failed to add template.');
+});
 
-    // Mark all as purchased
-    async function markAllPurchased() {
-      if (!confirm('Mark all items as purchased?')) {
-        return;
-      }
+$('templatesContainer').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-tact]');
+  if (!btn) return;
+  const t = templates.find(x => x.id === btn.dataset.id);
+  if (!t) return;
+  if (btn.dataset.tact === 'del') {
+    const used = items.some(i => key(i.name) === key(t.name));
+    const msg = used ? `"${t.name}" is on your shopping list. Deleting its template will leave it without a location or price. Delete anyway?`
+                     : `Delete template "${t.name}"?`;
+    if (confirm(msg)) run(() => db.collection('itemTemplates').doc(t.id).delete(), 'Failed to delete template.');
+  } else {
+    editingTemplateId = t.id;
+    $('etName').value = t.name; $('etIsle').value = t.isle; $('etPosition').value = t.position;
+    $('etSide').value = t.side; $('etPrice').value = t.price || 0; $('etPick').value = t.pickOrder || 1;
+    $('editTemplateModal').classList.add('show');
+  }
+});
 
-      try {
-        const unpurchasedItems = allShoppingItems.filter(item => !item.purchased);
-        if (unpurchasedItems.length === 0) {
-            alert('All items are already purchased!');
-            return;
-        }
-        const batch = db.batch();
-
-        unpurchasedItems.forEach(item => {
-          batch.update(db.collection('shoppingList').doc(item.id), {
-            purchased: true
-          });
-        });
-
-        await batch.commit();
-        alert('All items marked as purchased!');
-      } catch (error) {
-        console.error("Error marking items as purchased: ", error);
-        alert("Failed to mark items as purchased. Please try again.");
-      }
-    }
-
-    // Update quantity
-    async function updateQuantity(itemId, increment) {
-      const item = allShoppingItems.find(i => i.id === itemId);
-      if (!item) return;
-
-      let newQty = item.qty + (increment ? 1 : -1);
-      if (newQty < 1) newQty = 1;
-
-      try {
-        await db.collection('shoppingList').doc(itemId).update({
-          qty: newQty
-        });
-      } catch (error) {
-        console.error("Error updating quantity: ", error);
-        alert("Failed to update quantity. Please try again.");
-      }
-    }
-
-    // Event delegation for shopping list actions
-    itemsContainer.addEventListener('click', async (e) => {
-        if (e.target.classList.contains('delete-button')) {
-            const itemId = e.target.dataset.id;
-            if (confirm('Are you sure you want to delete this item?')) {
-                try {
-                    await db.collection('shoppingList').doc(itemId).delete();
-                } catch (error) {
-                    console.error("Error removing document: ", error);
-                    alert("Failed to delete item. Please try again.");
-                }
-            }
-        } else if (e.target.classList.contains('purchased-button') && e.target.closest('#itemsContainer')) {
-            const itemId = e.target.dataset.id;
-            const currentPurchasedStatus = e.target.dataset.purchased === 'true';
-            try {
-                await db.collection('shoppingList').doc(itemId).update({
-                    purchased: !currentPurchasedStatus
-                });
-            } catch (error) {
-                console.error("Error updating document: ", error);
-                alert("Failed to update item status. Please try again.");
-            }
-        } else if (e.target.classList.contains('edit-button') && e.target.closest('#itemsContainer')) {
-            const itemId = e.target.dataset.id;
-            editingItemId = itemId;
-            
-            try {
-              const doc = await db.collection('shoppingList').doc(itemId).get();
-              if (doc.exists) {
-                const data = doc.data();
-                document.getElementById('editItemName').value = data.name;
-                document.getElementById('editItemDescription').value = data.description || '';
-                document.getElementById('editItemQty').value = data.qty || 1;
-                
-                editModal.classList.add('show');
-              }
-            } catch (error) {
-              console.error("Error fetching item: ", error);
-            }
-        } else if (e.target.classList.contains('qty-increase-button')) {
-            const itemId = e.target.dataset.id;
-            updateQuantity(itemId, true);
-        } else if (e.target.classList.contains('qty-decrease-button')) {
-            const itemId = e.target.dataset.id;
-            updateQuantity(itemId, false);
-        }
+$('editTemplateForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const isle = parseInt($('etIsle').value, 10), pickOrder = parseInt($('etPick').value, 10);
+  if (!(isle >= 1 && isle <= 5) || isNaN(pickOrder)) return toast('Please fill in all required fields correctly.', true);
+  run(async () => {
+    await db.collection('itemTemplates').doc(editingTemplateId).update({
+      isle, position: $('etPosition').value, side: $('etSide').value,
+      price: parseFloat($('etPrice').value) || 0, pickOrder
     });
-
-    // Event delegation for mobile view actions
-    mobileItemsContainer.addEventListener('click', async (e) => {
-      if (e.target.classList.contains('mobile-purchased-button')) {
-        const itemId = e.target.dataset.id;
-        const currentPurchasedStatus = e.target.dataset.purchased === 'true';
-        try {
-          await db.collection('shoppingList').doc(itemId).update({
-            purchased: !currentPurchasedStatus
-          });
-        } catch (error) {
-          console.error("Error updating document: ", error);
-          alert("Failed to update item status. Please try again.");
-        }
-      }
-    });
-
-    // Event delegation for template actions
-    templatesContainer.addEventListener('click', async (e) => {
-        if (e.target.classList.contains('delete-button') && e.target.closest('#templatesContainer')) {
-            const templateId = e.target.dataset.id;
-            if (confirm('Are you sure you want to delete this template?')) {
-                try {
-                    await db.collection('itemTemplates').doc(templateId).delete();
-                } catch (error) {
-                    console.error("Error removing template: ", error);
-                    alert("Failed to delete template. Please try again.");
-                }
-            }
-        } else if (e.target.classList.contains('edit-button') && e.target.closest('#templatesContainer')) {
-            const templateId = e.target.dataset.id;
-            const template = allTemplates.find(t => t.id === templateId);
-            
-            if (template) {
-              editingTemplateId = templateId;
-              document.getElementById('editTemplateItemName').value = template.name;
-              document.getElementById('editTemplateIsle').value = template.isle;
-              document.getElementById('editTemplatePosition').value = template.position;
-              document.getElementById('editTemplateSide').value = template.side;
-              document.getElementById('editTemplatePrice').value = template.price || 0;
-              document.getElementById('editTemplatePickOrder').value = template.pickOrder || 1;
-              editTemplateModal.classList.add('show');
-            }
-        }
-    });
-
-    // Edit item form submission
-    document.getElementById('editForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-
-      const editDescription = document.getElementById('editItemDescription').value.trim();
-      const editQty = parseInt(document.getElementById('editItemQty').value);
-
-      if (isNaN(editQty) || editQty < 1) {
-        alert('Please fill in all required fields correctly.');
-        return;
-      }
-
-      try {
-        await db.collection('shoppingList').doc(editingItemId).update({
-          description: editDescription,
-          qty: editQty
-        });
-
-        editModal.classList.remove('show');
-        editingItemId = null;
-      } catch (error) {
-        console.error("Error updating document: ", error);
-        alert("Failed to update item. Please try again.");
-      }
-    });
-
-    // Edit template form submission
-    document.getElementById('editTemplateForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-
-      const editTemplateIsle = parseInt(document.getElementById('editTemplateIsle').value);
-      const editTemplatePosition = document.getElementById('editTemplatePosition').value;
-      const editTemplateSide = document.getElementById('editTemplateSide').value;
-      const editTemplatePrice = parseFloat(document.getElementById('editTemplatePrice').value) || 0;
-      const editTemplatePickOrder = parseInt(document.getElementById('editTemplatePickOrder').value);
-
-      if (isNaN(editTemplateIsle) || !editTemplatePosition || !editTemplateSide || isNaN(editTemplatePickOrder)) {
-        alert('Please fill in all required fields correctly.');
-        return;
-      }
-
-      try {
-        await db.collection('itemTemplates').doc(editingTemplateId).update({
-          isle: editTemplateIsle,
-          position: editTemplatePosition,
-          side: editTemplateSide,
-          price: editTemplatePrice,
-          pickOrder: editTemplatePickOrder
-        });
-
-        editTemplateModal.classList.remove('show');
-        editingTemplateId = null;
-      } catch (error) {
-        console.error("Error updating template: ", error);
-        alert("Failed to update template. Please try again.");
-      }
-    });
-  </script>
+    closeModals();
+  }, 'Failed to update template.');
+});
+</script>
 </body>
 </html>
