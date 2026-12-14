@@ -162,7 +162,7 @@
         <tr>
           <th>Date</th>
           <th>Amount Paid</th>
-          <th>Total Owed</th>
+          <th>Remaining</th>
           <th></th>
         </tr>
       </thead>
@@ -174,13 +174,13 @@
 
   <script>
     const firebaseConfig = {
-  apiKey: "AIzaSyDJXVZE2VZXPH9jJvzgz9ozBvvbiJfmLbw",
-  authDomain: "teamdennisontracker.firebaseapp.com",
-  projectId: "teamdennisontracker",
-  storageBucket: "teamdennisontracker.firebasestorage.app",
-  messagingSenderId: "915336870349",
-  appId: "1:915336870349:web:c070e9b3fc0b688fe62c84"
-};
+      apiKey: "AIzaSyDJXVZE2VZXPH9jJvzgz9ozBvvbiJfmLbw",
+      authDomain: "teamdennisontracker.firebaseapp.com",
+      projectId: "teamdennisontracker",
+      storageBucket: "teamdennisontracker.firebasestorage.app",
+      messagingSenderId: "915336870349",
+      appId: "1:915336870349:web:c070e9b3fc0b688fe62c84"
+    };
 
     firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
@@ -194,6 +194,13 @@
     const totalOwed = 7700;
     const monthlyPayment = 100;
     let payments = [];
+
+    // Parse "yyyy-mm-dd" as a local date, so the displayed day never shifts
+    // backwards for anyone not on UK time.
+    function parseDate(str) {
+      const [y, m, d] = str.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
 
     async function loadPayments() {
       const snapshot = await paymentsRef.orderBy("date", "asc").get();
@@ -216,56 +223,76 @@
       loadPayments();
     }
 
-function updateTracker() {
-  const table = document.getElementById("paymentTable");
-  table.innerHTML = "";
+    function updateTracker() {
+      const table = document.getElementById("paymentTable");
+      table.innerHTML = "";
 
-  // Sort oldest first for correct running total
-  const sortedByDate = [...payments].sort((a, b) => new Date(a.date) - new Date(b.date));
-  let paidTotal = 0;
-  const rows = [];
+      // Sort oldest first for correct running total
+      const sortedByDate = [...payments].sort((a, b) => parseDate(a.date) - parseDate(b.date));
+      let paidTotal = 0;
+      const rows = [];
 
-  sortedByDate.forEach((p) => {
-    paidTotal += p.amount;
-    const remaining = Math.max(totalOwed - paidTotal, 0);
-    rows.push({
-      date: p.date,
-      amount: p.amount,
-      remaining,
-      id: p.id
-    });
-  });
+      sortedByDate.forEach((p) => {
+        paidTotal += p.amount;
+        const remaining = Math.max(totalOwed - paidTotal, 0);
+        rows.push({
+          date: p.date,
+          amount: p.amount,
+          remaining,
+          id: p.id
+        });
+      });
 
-  // Display newest first
-  rows.reverse().forEach((r) => {
-    const row = document.createElement("tr");
-    row.innerHTML = `
-      <td>${new Date(r.date).toLocaleDateString("en-GB")}</td>
-      <td>£${r.amount}</td>
-      <td>£${r.remaining}</td>
-      <td><button class="delete-btn" onclick="deletePayment('${r.id}')">❌</button></td>
-    `;
-    table.appendChild(row);
-  });
+      // Display newest first
+      rows.reverse().forEach((r) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td data-label="Date">${parseDate(r.date).toLocaleDateString("en-GB")}</td>
+          <td data-label="Amount Paid">£${r.amount}</td>
+          <td data-label="Remaining">£${r.remaining}</td>
+          <td><button class="delete-btn" onclick="deletePayment('${r.id}')">❌</button></td>
+        `;
+        table.appendChild(row);
+      });
 
-  // Update summary and progress bar
-  const totalPaid = paidTotal;
-  const remaining = Math.max(totalOwed - totalPaid, 0);
-  const progressPercent = Math.min(100, (totalPaid / totalOwed) * 100);
-  document.getElementById("progressBar").style.width = progressPercent + "%";
+      // Update summary and progress bar
+      const totalPaid = paidTotal;
+      const remaining = Math.max(totalOwed - totalPaid, 0);
+      const progressPercent = Math.min(100, (totalPaid / totalOwed) * 100);
+      document.getElementById("progressBar").style.width = progressPercent + "%";
 
-  const startDate = payments.length ? new Date(sortedByDate[0].date) : new Date("2025-10-01");
-  const monthsLeft = Math.ceil(remaining / monthlyPayment);
-  const finalDate = new Date(startDate);
-  finalDate.setMonth(finalDate.getMonth() + monthsLeft);
+      const startDate = sortedByDate.length
+        ? parseDate(sortedByDate[0].date)
+        : new Date(2025, 9, 1);
 
-  document.getElementById("summaryText").innerHTML = `
-    <strong>Start:</strong> ${startDate.toLocaleDateString("en-GB")} &nbsp; | &nbsp;
-    <strong>Paid:</strong> £${totalPaid} &nbsp; | &nbsp;
-    <strong>Remaining:</strong> £${remaining} &nbsp; | &nbsp;
-    <strong>Final Payment:</strong> ${finalDate.toLocaleDateString("en-GB")}
-  `;
-}
+      // Project forward from the MOST RECENT payment, not the first one.
+      const lastDate = sortedByDate.length
+        ? parseDate(sortedByDate[sortedByDate.length - 1].date)
+        : new Date(2025, 9, 1);
+
+      const monthsLeft = Math.ceil(remaining / monthlyPayment);
+      const finalAmount = remaining - (monthsLeft - 1) * monthlyPayment;
+
+      const finalDate = new Date(lastDate);
+      finalDate.setDate(1); // avoid 31st-of-month rollover
+      finalDate.setMonth(finalDate.getMonth() + monthsLeft);
+
+      let finalPaymentText;
+      if (remaining <= 0) {
+        finalPaymentText = "Settled";
+      } else if (finalAmount < monthlyPayment) {
+        finalPaymentText = `${finalDate.toLocaleDateString("en-GB")} (£${finalAmount} final instalment)`;
+      } else {
+        finalPaymentText = finalDate.toLocaleDateString("en-GB");
+      }
+
+      document.getElementById("summaryText").innerHTML = `
+        <strong>Start:</strong> ${startDate.toLocaleDateString("en-GB")} &nbsp; | &nbsp;
+        <strong>Paid:</strong> £${totalPaid} &nbsp; | &nbsp;
+        <strong>Remaining:</strong> £${remaining} &nbsp; | &nbsp;
+        <strong>Final Payment:</strong> ${finalPaymentText}
+      `;
+    }
 
     function logout() {
       firebase.auth().signOut().then(() => window.location.href = "index.html");
@@ -273,5 +300,3 @@ function updateTracker() {
   </script>
 </body>
 </html>
-
-
